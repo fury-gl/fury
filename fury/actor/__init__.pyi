@@ -2,6 +2,8 @@
 
 __all__ = [
     "actor_from_primitive",
+    "manifest_pbr",
+    "pbr_group",
     "line",
     "sphere",
     "ellipsoid",
@@ -101,6 +103,8 @@ from .core import (
     create_point,
     create_text,
     line,
+    manifest_pbr,
+    pbr_group,
 )
 from .curved import cone, cylinder, ellipsoid, sphere, streamlines, streamtube
 from .planar import (

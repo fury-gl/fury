@@ -259,12 +259,6 @@ from .io import (
 # #     YLayout as YLayout,
 # #     ZLayout as ZLayout,
 # # )
-# # from .material import (
-# #     __PBRParams as __PBRParams,
-# #     manifest_pbr as manifest_pbr,
-# #     manifest_principled as manifest_principled,
-# #     manifest_standard as manifest_standard,
-# # )
 # # from .molecular import (
 # #     Molecule as Molecule,
 # #     PTable as PTable,
@@ -390,6 +384,7 @@ from .ui import (
 #     rotate_2d as rotate_2d,
 #     wrap_overflow as wrap_overflow,
 from .utils import (
+    anisotropy_tangents as anisotropy_tangents,
     apply_affine as apply_affine,
     asbytes as asbytes,
     change_vertices_order as change_vertices_order,

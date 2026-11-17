@@ -1,5 +1,7 @@
 """Core actor functionality for FURY."""
 
+import inspect
+
 import numpy as np
 from scipy.spatial.transform import Rotation as Rot
 
@@ -11,6 +13,7 @@ from fury.geometry import (
 )
 from fury.io import load_image
 from fury.lib import (
+    Buffer,
     Geometry,
     ImageBasicMaterial,
     MeshBasicMaterial,
@@ -23,9 +26,16 @@ from fury.lib import (
     Texture,
     gfx,
 )
-from fury.material import create_line_material, create_mesh_material
+from fury.material import (
+    PBRMaterial,
+    create_line_material,
+    create_mesh_material,
+    set_pbr_properties,
+    to_pbr_material,
+)
 import fury.primitive as fp
 from fury.transform import rotate, scale, translate
+from fury.utils import anisotropy_tangents
 
 
 class Actor:
@@ -511,6 +521,329 @@ def actor_from_primitive(
         obj.local.position = centers[0]
     obj.prim_count = prim_count
     return obj
+
+
+def manifest_pbr(
+    actor,
+    *,
+    metalness=None,
+    roughness=None,
+    anisotropy=None,
+    anisotropy_rotation=None,
+    clearcoat=None,
+    clearcoat_roughness=None,
+    ior=None,
+    anisotropy_direction=(0.0, 1.0, 0.5),
+    material_params=None,
+):
+    """
+    Give an existing mesh a PBR material.
+
+    Parameters
+    ----------
+    actor : Mesh
+        Mesh with a ``MeshBasicMaterial``, ``MeshPhongMaterial`` or
+        ``MeshStandardMaterial``, which is replaced by a
+        :class:`fury.material.PBRMaterial`, or with a ``PBRMaterial``, which is
+        updated in place.
+    metalness : float, optional
+        Metalness of the surface.
+    roughness : float, optional
+        Surface roughness.
+    anisotropy : float, optional
+        Anisotropy strength.
+    anisotropy_rotation : float, optional
+        Rotation of the anisotropy direction in radians.
+    clearcoat : float, optional
+        Clearcoat strength.
+    clearcoat_roughness : float, optional
+        Roughness of the clearcoat layer.
+    ior : float, optional
+        Index of refraction.
+    anisotropy_direction : array_like, shape (3,), optional
+        Direction used to generate tangents, see Notes.
+    material_params : dict, optional
+        Extra PBR properties, overriding the arguments above.
+
+    Returns
+    -------
+    PBRMaterial
+        The material of the mesh.
+
+    Raises
+    ------
+    TypeError
+        If ``actor`` is not a mesh, or its material cannot be converted.
+    ValueError
+        If ``material_params`` is not a dict or has a name that is not a PBR
+        property. The material is left unchanged.
+
+    Notes
+    -----
+    Arguments left as None keep the value of the mesh material. A converted
+    material keeps the base properties of the old one and the PBR properties it
+    already had, the others take the defaults of ``material="physical"``.
+    ``env_map`` is not carried over: convert before adding the mesh to a
+    ``Scene`` with a skybox, or pass ``env_map`` in ``material_params``.
+
+    Tangents are generated for a non-zero ``anisotropy`` when the geometry has
+    none and the material has no ``normal_map`` or ``clearcoat_normal_map``.
+    They are stored on the, possibly shared, geometry of the mesh. pygfx
+    orients a normal map by stored tangents, so pass normal maps in
+    ``material_params`` rather than assigning them afterwards.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from fury import actor
+    >>> box = actor.box(np.zeros((1, 3)))
+    >>> material = actor.manifest_pbr(box, metalness=1.0, roughness=0.2)
+    """
+    if not isinstance(actor, gfx.Mesh):
+        raise TypeError(
+            "actor must be a mesh actor; use pbr_group for an actor factory."
+        )
+    if material_params is not None and not isinstance(material_params, dict):
+        raise ValueError("material_params must be a dict.")
+    params = {
+        name: value
+        for name, value in {
+            "metalness": metalness,
+            "roughness": roughness,
+            "anisotropy": anisotropy,
+            "anisotropy_rotation": anisotropy_rotation,
+            "clearcoat": clearcoat,
+            "clearcoat_roughness": clearcoat_roughness,
+            "ior": ior,
+            **(material_params or {}),
+        }.items()
+        if value is not None
+    }
+
+    material = actor.material
+    if isinstance(material, PBRMaterial):
+        set_pbr_properties(material, params)
+    elif (
+        isinstance(
+            material, (MeshBasicMaterial, MeshPhongMaterial, MeshStandardMaterial)
+        )
+        and type(material).__module__ != PBRMaterial.__module__
+    ):
+        # Materials in fury.material, such as impostors, are tied to a shader.
+        material = to_pbr_material(material, properties=params)
+        actor.material = material
+    else:
+        raise TypeError(
+            f"manifest_pbr cannot convert {type(material).__name__}; "
+            "only plain mesh materials are supported."
+        )
+
+    geometry = actor.geometry
+    if (
+        material.anisotropy
+        and getattr(geometry, "tangents", None) is None
+        and material.normal_map is None
+        and material.clearcoat_normal_map is None
+    ):
+        normals = getattr(geometry, "normals", None)
+        geometry.tangents = Buffer(
+            anisotropy_tangents(
+                geometry.positions.data,
+                geometry.indices.data.reshape(-1, 3),
+                None if normals is None else normals.data,
+                anisotropy_direction,
+            )
+        )
+    return material
+
+
+def pbr_group(
+    factory,
+    centers,
+    *,
+    metalness=None,
+    roughness=None,
+    anisotropy=None,
+    anisotropy_rotation=None,
+    clearcoat=None,
+    clearcoat_roughness=None,
+    ior=None,
+    anisotropy_direction=(0.0, 1.0, 0.5),
+    material_params=None,
+    **actor_kwargs,
+):
+    """
+    Build one PBR mesh per center, each with its own material.
+
+    Parameters
+    ----------
+    factory : callable
+        Actor factory such as :func:`fury.actor.sphere`. It must accept
+        ``material`` and ``material_params``, and give identical meshes, one per
+        center.
+    centers : array_like, shape (N, 3)
+        Object centers.
+    metalness : float, optional
+        Metalness shared by every object.
+    roughness : float, optional
+        Surface roughness shared by every object.
+    anisotropy : float, optional
+        Anisotropy strength shared by every object.
+    anisotropy_rotation : float, optional
+        Rotation of the anisotropy direction in radians.
+    clearcoat : float, optional
+        Clearcoat strength shared by every object.
+    clearcoat_roughness : float, optional
+        Roughness of the clearcoat layer.
+    ior : float, optional
+        Index of refraction.
+    anisotropy_direction : array_like, shape (3,), optional
+        Direction used to generate tangents, see Notes.
+    material_params : dict or list of dict, optional
+        Extra PBR properties, overriding the arguments above. A dict applies to
+        every object, a list holds one dict per center.
+    **actor_kwargs : dict
+        Keyword arguments forwarded to ``factory``, such as per-center
+        ``colors`` or ``radii``.
+
+    Returns
+    -------
+    Group
+        One mesh per center.
+
+    Raises
+    ------
+    TypeError
+        If ``factory`` is not a suitable actor factory.
+    ValueError
+        If ``centers`` or ``material_params`` are malformed, ``factory`` does
+        not give equal per-center meshes, or a property is not a PBR property.
+
+    Notes
+    -----
+    The factory is called once and its mesh is split per center, so every
+    per-vertex buffer of the mesh is carried to the children. The result is N
+    meshes and N draw calls, not the single-mesh actor of ``factory``.
+
+    Tangents are generated for each child with a non-zero ``anisotropy`` and
+    no ``normal_map`` or ``clearcoat_normal_map``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from fury import actor
+    >>> centers = np.array([[0, 0, 0], [3, 0, 0]])
+    >>> spheres = actor.pbr_group(
+    ...     actor.sphere,
+    ...     centers,
+    ...     material_params=[{"metalness": 0.0}, {"metalness": 1.0}],
+    ... )
+    """
+    if not callable(factory):
+        raise TypeError("factory must be an actor factory such as fury.actor.sphere.")
+
+    name = getattr(factory, "__name__", repr(factory))
+    centers = np.asarray(centers, dtype=np.float32)
+    if centers.ndim != 2 or centers.shape[1] != 3 or len(centers) == 0:
+        raise ValueError("centers must have shape (N, 3) with N >= 1.")
+    n = len(centers)
+
+    parameters = inspect.signature(factory).parameters
+    if "material" not in parameters or "material_params" not in parameters:
+        raise TypeError(f"{name} does not accept material and material_params.")
+    if "material" in actor_kwargs:
+        raise TypeError(
+            "material is set by pbr_group; pass PBR properties through its arguments."
+        )
+    if "impostor" in parameters:
+        actor_kwargs.setdefault("impostor", False)
+
+    if material_params is None:
+        entries = [{}] * n
+    elif isinstance(material_params, dict):
+        entries = [material_params] * n
+    else:
+        entries = list(material_params)
+        if len(entries) != n:
+            raise ValueError(
+                "material_params must contain one dict per center: "
+                f"expected {n}, got {len(entries)}."
+            )
+        if not all(isinstance(entry, dict) for entry in entries):
+            raise ValueError("material_params entries must be dicts.")
+    shared = {
+        key: value
+        for key, value in {
+            "metalness": metalness,
+            "roughness": roughness,
+            "anisotropy": anisotropy,
+            "anisotropy_rotation": anisotropy_rotation,
+            "clearcoat": clearcoat,
+            "clearcoat_roughness": clearcoat_roughness,
+            "ior": ior,
+        }.items()
+        if value is not None
+    }
+    per_object = [{**shared, **entry} for entry in entries]
+
+    template = factory(centers, material="physical", **actor_kwargs)
+    if not isinstance(template, gfx.Mesh) or getattr(template, "prim_count", None) != n:
+        raise TypeError(f"{name} did not return a mesh with one primitive per center.")
+
+    geometry = template.geometry
+    positions = geometry.positions.data
+    faces = geometry.indices.data.reshape(-1, 3)
+    if len(positions) % n or len(faces) % n:
+        raise ValueError(
+            f"{name} did not produce the same number of vertices and faces per center."
+        )
+    nv, nf = len(positions) // n, len(faces) // n
+    per_center = faces.reshape(n, nf, 3)
+    first = np.arange(n) * nv
+    if (per_center.min(axis=(1, 2)) < first).any() or (
+        per_center.max(axis=(1, 2)) >= first + nv
+    ).any():
+        raise ValueError(f"{name} did not produce equal per-center meshes.")
+
+    arrays = {}
+    for key in dir(geometry):
+        buffer = getattr(geometry, key)
+        if (
+            key != "indices"
+            and isinstance(buffer, Buffer)
+            and buffer.data is not None
+            and len(buffer.data) == len(positions)
+        ):
+            arrays[key] = buffer.data
+
+    children = []
+    for i, params in enumerate(per_object):
+        material = to_pbr_material(template.material, properties=params)
+        chunk = slice(i * nv, (i + 1) * nv)
+        child_arrays = {key: data[chunk] for key, data in arrays.items()}
+        child_faces = faces[i * nf : (i + 1) * nf] - i * nv
+        if (
+            material.anisotropy
+            and material.normal_map is None
+            and material.clearcoat_normal_map is None
+        ):
+            child_arrays["tangents"] = anisotropy_tangents(
+                child_arrays["positions"],
+                child_faces,
+                child_arrays.get("normals"),
+                anisotropy_direction,
+            )
+        child = create_mesh(
+            geometry=buffer_to_geometry(indices=child_faces, **child_arrays),
+            material=material,
+        )
+        child.prim_count = 1
+        children.append(child)
+
+    group = Group()
+    group.local.matrix = template.local.matrix
+    group.add(*children)
+    return group
 
 
 def arrow(

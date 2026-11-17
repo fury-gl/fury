@@ -10,11 +10,25 @@ from fury.actor import (
     create_axes_helper,
 )
 from fury.actor.tests._helpers import (
+    CENTERS,
     PHYSICAL_ONLY_PARAMS,
     assert_rejects_pbr_params_on_phong,
     assert_supports_pbr,
+    render_manager,
+    render_snapshot,
+    snapshot_mask,
     validate_actors,
 )
+from fury.lib import (
+    Buffer,
+    DirectionalLight,
+    MeshBasicMaterial,
+    MeshPhongMaterial,
+    MeshPhysicalMaterial,
+    MeshStandardMaterial,
+    Texture,
+)
+from fury.material import PBRMaterial
 from fury.primitive import prim_square
 
 
@@ -464,3 +478,476 @@ def test_actor_from_primitive_rejects_physical_params_on_standard():
             material="standard",
             material_params={"clearcoat": 1.0},
         )
+
+
+PBR_ONLY_PROPERTIES = (
+    "metalness",
+    "roughness",
+    "emissive",
+    "emissive_intensity",
+    "env_map_intensity",
+    "normal_scale",
+    "ior",
+    "specular",
+    "specular_intensity",
+    "clearcoat",
+    "clearcoat_roughness",
+    "clearcoat_normal_scale",
+    "sheen",
+    "sheen_color",
+    "sheen_roughness",
+    "anisotropy",
+    "anisotropy_rotation",
+    "iridescence",
+    "iridescence_ior",
+    "iridescence_thickness_range",
+)
+
+
+def _weighted_spheres(centers, *, material="phong", material_params=None, **kwargs):
+    """
+    Build mesh spheres with an extra per-vertex ``weights`` buffer.
+
+    Parameters
+    ----------
+    centers : ndarray, shape (N, 3)
+        Sphere centers.
+    material : str, optional
+        Material type forwarded to ``actor.sphere``.
+    material_params : dict, optional
+        Material properties forwarded to ``actor.sphere``.
+    **kwargs : dict
+        Keyword arguments forwarded to ``actor.sphere``.
+
+    Returns
+    -------
+    Mesh
+        Spheres whose geometry has a ``weights`` buffer numbering the vertices.
+    """
+    mesh = actor.sphere(
+        centers,
+        material=material,
+        material_params=material_params,
+        impostor=False,
+        **kwargs,
+    )
+    mesh.geometry.weights = Buffer(
+        np.arange(len(mesh.geometry.positions.data), dtype=np.float32)
+    )
+    return mesh
+
+
+def _crossed_boxes(centers, *, material="phong", material_params=None):
+    """
+    Build boxes whose first face points into the next center's vertices.
+
+    Parameters
+    ----------
+    centers : ndarray, shape (N, 3)
+        Box centers.
+    material : str, optional
+        Material type forwarded to ``actor.box``.
+    material_params : dict, optional
+        Material properties forwarded to ``actor.box``.
+
+    Returns
+    -------
+    Mesh
+        Box mesh that cannot be split into independent per-center meshes.
+    """
+    boxes = actor.box(centers, material=material, material_params=material_params)
+    faces = boxes.geometry.indices.data.reshape(-1, 3)
+    faces[0] = faces[-1]
+    return boxes
+
+
+def test_manifest_pbr_converts_existing_mesh():
+    box = actor.box(CENTERS, colors=(1, 0, 0))
+    flat_shading = box.material.flat_shading
+    pick_write = box.material.pick_write
+    alpha_mode = box.material.alpha_mode
+
+    mat = actor.manifest_pbr(
+        box, metalness=0.8, roughness=0.3, material_params={"sheen": 0.5}
+    )
+
+    assert mat is box.material
+    assert type(mat) is PBRMaterial
+    assert mat.metalness == pytest.approx(0.8)
+    assert mat.roughness == pytest.approx(0.3)
+    assert mat.sheen == pytest.approx(0.5)
+    assert mat.flat_shading == flat_shading
+    assert mat.pick_write == pick_write
+    assert mat.alpha_mode == alpha_mode
+    assert getattr(box.geometry, "tangents", None) is None
+
+
+@pytest.mark.parametrize("source", ["phong", "basic"])
+def test_manifest_pbr_conversion_uses_pbr_defaults(source):
+    mat = actor.manifest_pbr(actor.box(CENTERS, material=source))
+    fresh = material.create_mesh_material(material="physical")
+
+    for name in PBR_ONLY_PROPERTIES:
+        np.testing.assert_allclose(
+            np.asarray(getattr(mat, name), dtype=float),
+            np.asarray(getattr(fresh, name), dtype=float),
+            err_msg=name,
+        )
+    assert mat.env_map is None
+
+
+def test_manifest_pbr_emissive_param_lights_converted_mesh():
+    mat = actor.manifest_pbr(
+        actor.box(CENTERS), material_params={"emissive": (1, 0, 0)}
+    )
+
+    assert mat.emissive_intensity > 0
+
+
+def test_manifest_pbr_updates_pbr_material_in_place():
+    sphere = actor.sphere(CENTERS, impostor=False, material="physical")
+    before = sphere.material
+
+    assert actor.manifest_pbr(sphere, clearcoat=1.0) is before
+    assert before.clearcoat == 1.0
+
+
+def test_manifest_pbr_updates_pbr_subclass_in_place():
+    box = actor.box(CENTERS)
+    box.material = type("CustomPBR", (PBRMaterial,), {})()
+    before = box.material
+
+    assert actor.manifest_pbr(box, clearcoat=1.0) is before
+    assert before.clearcoat == 1.0
+
+
+@pytest.mark.parametrize(
+    "base",
+    [
+        MeshBasicMaterial,
+        MeshPhongMaterial,
+        MeshStandardMaterial,
+        MeshPhysicalMaterial,
+    ],
+)
+@pytest.mark.parametrize("subclass", [False, True])
+def test_manifest_pbr_converts_non_pbr_mesh_materials(base, subclass):
+    box = actor.box(CENTERS)
+    box.material = type("Custom", (base,), {})() if subclass else base()
+
+    mat = actor.manifest_pbr(box, clearcoat=1.0)
+
+    assert type(mat) is PBRMaterial
+    assert box.material is mat
+    assert mat.clearcoat == 1.0
+
+
+def test_manifest_pbr_keeps_layers_of_plain_physical_material():
+    box = actor.box(CENTERS)
+    box.material = MeshPhysicalMaterial(clearcoat=0.7, metalness=0.4)
+
+    mat = actor.manifest_pbr(box)
+
+    assert mat.clearcoat == pytest.approx(0.7)
+    assert mat.metalness == pytest.approx(0.4)
+
+
+def test_manifest_pbr_leaves_scene_env_map_behind():
+    cube = Texture(
+        np.zeros((6, 8, 8, 3), dtype=np.uint8),
+        dim=2,
+        size=(8, 8, 6),
+        generate_mipmaps=True,
+    )
+    sphere = actor.sphere(CENTERS, impostor=False, material="standard")
+    scene = window.Scene(skybox=cube)
+    scene.add(sphere)
+    assert sphere.material.env_map is not None
+
+    mat = actor.manifest_pbr(sphere)
+    scene.background = (0, 0, 0, 1)
+
+    assert mat.env_map is None
+    assert (
+        actor.manifest_pbr(sphere, material_params={"env_map": cube}).env_map
+        is not None
+    )
+
+
+def test_pbr_group_builds_one_mesh_per_center():
+    centers = np.array([[-5, 0, 0], [0, 0, 0], [5, 0, 0]], dtype=np.float32)
+    colors = np.eye(3)
+    metalness = (0.0, 0.5, 1.0)
+
+    group = actor.pbr_group(
+        actor.sphere,
+        centers,
+        roughness=0.2,
+        material_params=[{"metalness": m} for m in metalness],
+        colors=colors,
+        radii=1,
+    )
+
+    assert isinstance(group, actor.Group)
+    assert len(group.children) == 3
+    assert len({id(child.material) for child in group.children}) == 3
+    for i, child in enumerate(group.children):
+        assert type(child.material) is PBRMaterial
+        assert child.material.metalness == pytest.approx(metalness[i])
+        assert child.material.roughness == pytest.approx(0.2)
+        assert child.prim_count == 1
+        child_colors = child.geometry.colors.data
+        np.testing.assert_allclose(
+            child_colors[:, :3], np.tile(colors[i], (len(child_colors), 1))
+        )
+        positions = child.geometry.positions.data
+        midpoint = (positions.min(axis=0) + positions.max(axis=0)) / 2
+        np.testing.assert_allclose(midpoint, centers[i], atol=1e-4)
+
+
+def test_pbr_group_carries_extra_per_vertex_buffers():
+    centers = np.array([[0, 0, 0], [5, 0, 0], [10, 0, 0]], dtype=np.float32)
+
+    group = actor.pbr_group(_weighted_spheres, centers)
+
+    nv = len(group.children[0].geometry.positions.data)
+    for i, child in enumerate(group.children):
+        np.testing.assert_array_equal(
+            child.geometry.weights.data, np.arange(i * nv, (i + 1) * nv)
+        )
+
+
+def test_pbr_group_shared_dict_gives_independent_materials():
+    group = actor.pbr_group(
+        actor.sphere,
+        np.array([[0, 0, 0], [5, 0, 0]]),
+        material_params={"clearcoat": 1.0},
+    )
+    first, second = group.children
+
+    first.material.clearcoat = 0.0
+
+    assert second.material.clearcoat == 1.0
+
+
+def test_pbr_group_anisotropy_renders_on_primitive_spheres():
+    images = []
+    for strength in (0.0, 1.0):
+        group = actor.pbr_group(
+            actor.sphere,
+            CENTERS,
+            metalness=1.0,
+            roughness=0.4,
+            anisotropy=strength,
+            radii=3,
+            phi=48,
+            theta=48,
+        )
+        sun = DirectionalLight(intensity=3)
+        sun.local.position = (5, 5, 10)
+        with render_manager(group, sun, width=8) as show_m:
+            images.append(render_snapshot(show_m))
+
+    assert snapshot_mask(images[0]).any()
+    assert snapshot_mask(images[1]).any()
+    diff = np.abs(images[0][..., :3].astype(float) - images[1][..., :3].astype(float))
+    assert diff.mean() > 0.1
+
+
+@pytest.mark.parametrize(
+    "call, error, match",
+    [
+        (
+            lambda: actor.manifest_pbr(actor.sphere(CENTERS)),
+            TypeError,
+            "cannot convert",
+        ),
+        (
+            lambda: actor.manifest_pbr(actor.sphere),
+            TypeError,
+            "must be a mesh actor",
+        ),
+        (
+            lambda: actor.manifest_pbr(actor.box(CENTERS), material_params=[{}]),
+            ValueError,
+            "must be a dict",
+        ),
+        (
+            lambda: actor.manifest_pbr(
+                actor.box(CENTERS), material_params={"shininess": 1}
+            ),
+            ValueError,
+            "Unknown PBR material properties",
+        ),
+    ],
+)
+def test_manifest_pbr_rejects_invalid_input(call, error, match):
+    with pytest.raises(error, match=match):
+        call()
+
+
+@pytest.mark.parametrize(
+    "call, error, match",
+    [
+        (
+            lambda: actor.pbr_group(actor.sphere, CENTERS, material_params=[{}, {}]),
+            ValueError,
+            "one dict per center",
+        ),
+        (
+            lambda: actor.pbr_group(
+                actor.sphere, CENTERS, material_params={"shininess": 1}
+            ),
+            ValueError,
+            "Unknown PBR material properties",
+        ),
+        (
+            lambda: actor.pbr_group(
+                actor.sphere, CENTERS, material_params={"uniform_buffer": 1}
+            ),
+            ValueError,
+            "Unknown PBR material properties",
+        ),
+        (
+            lambda: actor.pbr_group(actor.sphere, np.zeros((0, 3))),
+            ValueError,
+            "N >= 1",
+        ),
+        (
+            lambda: actor.pbr_group(actor.sphere, np.zeros((2, 2))),
+            ValueError,
+            "shape \\(N, 3\\)",
+        ),
+        (
+            lambda: actor.pbr_group(_crossed_boxes, np.array([[0, 0, 0], [5, 0, 0]])),
+            ValueError,
+            "equal per-center meshes",
+        ),
+        (
+            lambda: actor.pbr_group(actor.point, CENTERS),
+            TypeError,
+            "does not accept material and material_params",
+        ),
+        (
+            lambda: actor.pbr_group(actor.sphere, CENTERS, material="phong"),
+            TypeError,
+            "material is set by pbr_group",
+        ),
+        (
+            lambda: actor.pbr_group(actor.box(CENTERS), CENTERS),
+            TypeError,
+            "must be an actor factory",
+        ),
+    ],
+)
+def test_pbr_group_rejects_invalid_input(call, error, match):
+    with pytest.raises(error, match=match):
+        call()
+
+
+def test_manifest_pbr_rejected_update_leaves_material_unchanged():
+    sphere = actor.sphere(CENTERS, impostor=False, material="physical")
+
+    with pytest.raises(ValueError, match="uniform_buffer"):
+        actor.manifest_pbr(sphere, clearcoat=1.0, material_params={"uniform_buffer": 1})
+
+    assert sphere.material.clearcoat == 0.0
+
+
+@pytest.mark.parametrize("material_type", ["standard", "physical"])
+def test_manifest_pbr_keeps_unspecified_pbr_properties(material_type):
+    sphere = actor.sphere(
+        CENTERS,
+        impostor=False,
+        material=material_type,
+        material_params={"metalness": 1.0, "roughness": 0.1, "emissive": (1, 0, 0)},
+    )
+
+    mat = actor.manifest_pbr(sphere, clearcoat=1.0)
+
+    assert type(mat) is PBRMaterial
+    assert mat.metalness == pytest.approx(1.0)
+    assert mat.roughness == pytest.approx(0.1)
+    assert tuple(mat.emissive)[:3] == pytest.approx((1, 0, 0))
+    assert mat.clearcoat == 1.0
+
+
+def test_manifest_pbr_keeps_base_properties_when_converting_phong():
+    box = actor.box(CENTERS, colors=(1, 0, 0))
+    box.material.opacity = 0.5
+    box.material.wireframe = True
+    box.material.side = "front"
+    color = tuple(box.material.color)
+
+    mat = actor.manifest_pbr(box)
+
+    assert tuple(mat.color) == pytest.approx(color)
+    assert mat.opacity == pytest.approx(0.5)
+    assert mat.wireframe
+    assert mat.side == "front"
+    assert mat.color_mode == "vertex"
+
+
+def test_manifest_pbr_keeps_custom_alpha_config():
+    sphere = actor.sphere(CENTERS, impostor=False, material="standard")
+    sphere.material.alpha_config = {
+        "method": "blended",
+        "color_src": "one",
+        "color_dst": "one-minus-src-alpha",
+        "alpha_src": "one",
+        "alpha_dst": "one-minus-src-alpha",
+    }
+    expected = sphere.material.alpha_config
+    assert expected["mode"] == "custom"
+
+    mat = actor.manifest_pbr(sphere, metalness=1.0)
+
+    assert mat.alpha_config == expected
+
+
+def test_manifest_pbr_layer_can_be_switched_off_again():
+    sphere = actor.sphere(CENTERS, impostor=False, material="physical")
+
+    actor.manifest_pbr(sphere, clearcoat=1.0, anisotropy=1.0)
+    actor.manifest_pbr(sphere, clearcoat=0.0, anisotropy=0.0)
+
+    assert sphere.material.clearcoat == 0.0
+    assert sphere.material.anisotropy == 0.0
+
+
+def test_manifest_pbr_skips_generated_tangents_with_normal_map():
+    normal_map = Texture(np.full((2, 2, 3), 128, dtype=np.uint8), dim=2)
+    plain = actor.sphere(CENTERS, impostor=False)
+    mapped = actor.sphere(CENTERS, impostor=False)
+
+    actor.manifest_pbr(plain, anisotropy=1.0)
+    actor.manifest_pbr(
+        mapped, anisotropy=1.0, material_params={"normal_map": normal_map}
+    )
+
+    tangents = plain.geometry.tangents.data
+    assert tangents.shape == (len(plain.geometry.positions.data), 4)
+    assert np.isfinite(tangents).all()
+    assert getattr(mapped.geometry, "tangents", None) is None
+
+
+def test_pbr_group_generates_tangents_only_for_anisotropic_children():
+    normal_map = Texture(np.full((2, 2, 3), 128, dtype=np.uint8), dim=2)
+
+    group = actor.pbr_group(
+        actor.sphere,
+        np.array([[0, 0, 0], [5, 0, 0], [10, 0, 0]]),
+        material_params=[
+            {"normal_map": normal_map, "anisotropy": 1.0},
+            {"anisotropy": 1.0},
+            {},
+        ],
+    )
+    mapped, anisotropic, isotropic = group.children
+
+    assert getattr(mapped.geometry, "tangents", None) is None
+    assert anisotropic.geometry.tangents.data.shape == (
+        len(anisotropic.geometry.positions.data),
+        4,
+    )
+    assert getattr(isotropic.geometry, "tangents", None) is None
