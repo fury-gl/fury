@@ -273,6 +273,31 @@ def test_show_axes_gizmo_click_callback_invoked_with_axis_direction():
     assert len(captured_axes) == 1
 
 
+def test_show_axes_gizmo_disk_click_orients_camera_on_axis():
+    """Clicking an axis disk should look along that axis and frame the scene."""
+    bbox = [[0, 0, 800.0, 800.0]]
+    show_m = ShowManager(window_type="offscreen", screen_config=bbox)
+    show_m.scene.add(
+        actor.sphere(np.array([[5.0, 0.0, 0.0]]), colors=np.array([[1, 0, 0]]))
+    )
+    show_m.show_axes_gizmo()
+    camera = show_m.screens[0].camera
+
+    disk = next(
+        child
+        for child in show_m._axes_helper.children
+        if isinstance(child, actor.Mesh)
+        and np.allclose(getattr(child, "_axes_direction", np.nan), (0, 1, 0))
+    )
+    show_m.renderer.dispatch_event(
+        PointerEvent(x=-1, y=-1, type="pointer_down", target=disk)
+    )
+
+    np.testing.assert_allclose(camera.world.forward, (0, -1, 0), atol=1e-5)
+    np.testing.assert_allclose(camera.world.reference_up, (0, 0, -1), atol=1e-5)
+    np.testing.assert_allclose(camera.world.position[[0, 2]], (5, 0), atol=1e-4)
+
+
 def test_show_axes_gizmo_defaults_to_noop_click_callback_when_invalid():
     """Non-callable click callbacks should fall back to a no-op function."""
     bbox = [[0, 0, 800.0, 800.0]]
