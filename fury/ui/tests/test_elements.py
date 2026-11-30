@@ -1,5 +1,6 @@
 """Test for components module."""
 
+import os
 from os.path import join as pjoin
 import warnings
 
@@ -7,7 +8,7 @@ import numpy as np
 import numpy.testing as npt
 
 from fury import ui, window
-from fury.data import DATA_DIR, read_viz_icons
+from fury.data import DATA_DIR, fetch_viz_lucide_icons, read_viz_icons
 from fury.io import load_image
 from fury.lib import KeyboardEvent
 from fury.testing import VisualTest
@@ -3199,6 +3200,19 @@ def test_icon2d_unknown_name():
     npt.assert_equal(icon.name, "play")
 
 
+def test_icon2d_unknown_name_leaves_the_pack_untouched():
+    """An unknown icon name is rejected without extracting the pack again."""
+    _, folder = fetch_viz_lucide_icons()
+    filled = pjoin(folder, "lucide", "heart-filled.png")
+    os.remove(filled)
+    try:
+        with npt.assert_raises_regex(ValueError, "Unknown Lucide icon"):
+            ui.Icon2D("hart")
+        assert not os.path.exists(filled)
+    finally:
+        fetch_viz_lucide_icons()
+
+
 def test_textured_button_2d_icon_states():
     """Icon states are tinted per state and each state may use another icon."""
     states = {
@@ -3309,6 +3323,20 @@ def test_textured_button_2d_selected_icon_states_are_filled():
     npt.assert_array_equal(
         np.unique(shown[shown[..., 3] > 0, :3], axis=0), [(244, 63, 94)]
     )
+
+
+def test_textured_button_2d_filled_icon_name_is_not_suffixed_twice():
+    """A ``-filled`` icon name in a filled state is used as given."""
+    states = {
+        "default": {"icon": "heart-filled"},
+        "selected": {"icon": "heart-filled"},
+        "pressed-selected": {"icon": "heart-filled", "filled": True},
+    }
+    button = ui.TexturedButton2D(states=states, is_toggle=True)
+    expected = ui.Icon2D("heart-filled").img[..., 3]
+
+    for state in states:
+        npt.assert_array_equal(button.texture_map[state].data[..., 3], expected)
 
 
 def test_icon2d_filled_variant():
