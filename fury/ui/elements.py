@@ -23,9 +23,9 @@ __all__ = [
 
 
 import difflib
+import json
 from numbers import Number
 import os
-import re
 from string import printable
 import textwrap
 import warnings
@@ -79,7 +79,8 @@ class TexturedButton2D(Button2D):
         :func:`~fury.colormap.normalize_colors`, defaulting to the Lucide grey.
         The optional ``"filled"`` boolean selects the filled version of the icon.
         It defaults to True for the ``"selected"`` and ``"pressed-selected"``
-        states, so a toggled icon button turns solid, and to False otherwise.
+        states, so a toggled icon button turns solid, and to False otherwise. An
+        icon name that already ends in ``-filled`` is used as given.
     position : (float, float)
         Absolute coordinates (x, y) for placement.
     size : (int, int)
@@ -119,7 +120,9 @@ class TexturedButton2D(Button2D):
                 if "icon" not in state:
                     raise ValueError(f"State {name!r} has no 'icon' key: {state!r}.")
                 filled = state.get("filled", name in ("selected", "pressed-selected"))
-                icon = f"{state['icon']}-filled" if filled else state["icon"]
+                icon = state["icon"]
+                if filled and not str(icon).endswith("-filled"):
+                    icon = f"{icon}-filled"
                 glyph = _lucide_glyph(icon)
                 glyph[..., :3] = np.rint(
                     normalize_colors(state.get("color", ICON_COLOR))[0][:3] * 255
@@ -175,22 +178,17 @@ def _lucide_glyph(name):
         If the pack has no icon called ``name``. The message lists the closest
         icon names.
     """
-    path = None
-    if re.fullmatch(r"[a-z0-9-]+", str(name)):
-        path = read_viz_icons(fname=f"{name}.png")
-    if path is None or not os.path.isfile(path):
-        pack = os.path.dirname(read_viz_icons())
-        names = [
-            fname[: -len(".png")]
-            for fname in os.listdir(pack)
-            if fname.endswith(".png") and not fname.endswith("-pressed.png")
-        ]
+    manifest_path = read_viz_icons(fname="manifest.json")
+    with open(manifest_path) as f:
+        icons = json.load(f)["icons"]
+    names = icons + [f"{icon}-filled" for icon in icons]
+    if name not in names:
         message = f"Unknown Lucide icon {name!r}."
         close = difflib.get_close_matches(str(name), names, n=3)
         if close:
             message += f" Did you mean: {', '.join(close)}?"
         raise ValueError(message)
-    icon = load_image(path)
+    icon = load_image(os.path.join(os.path.dirname(manifest_path), f"{name}.png"))
     glyph = np.full_like(icon, 255)
     glyph[..., 3] = icon[..., 3]
     return glyph
