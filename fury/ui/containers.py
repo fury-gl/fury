@@ -124,10 +124,10 @@ class Panel2D(UI):
         }
         for side, target in self.resize_targets.items():
             target.on_hover = lambda event, side=side: self._highlight_resize_edge(
-                side, True
+                side, True, event
             )
             target.on_dishover = lambda event, side=side: self._highlight_resize_edge(
-                side, False
+                side, False, event
             )
             target.on_left_mouse_button_pressed = lambda event, side=side: (
                 self._resize_edge_pressed(event, side)
@@ -257,6 +257,7 @@ class Panel2D(UI):
         target_height = max(height - 2 * target_width, 1)
         target_length = max(width - 2 * target_width, 1)
         position = self.get_position()
+        border_extent = self._border_width if self.has_border else 0
 
         geometry = {
             "left": (
@@ -267,9 +268,9 @@ class Panel2D(UI):
             ),
             "right": (
                 (target_width, target_height),
-                (width, target_width),
+                (width + border_extent, target_width),
                 (highlight_width, target_height),
-                (width + highlight_offset, target_width),
+                (width + border_extent + highlight_offset, target_width),
             ),
             "top": (
                 (target_length, target_width),
@@ -279,9 +280,9 @@ class Panel2D(UI):
             ),
             "bottom": (
                 (target_length, target_width),
-                (target_width, height),
+                (target_width, height + border_extent),
                 (target_length, highlight_width),
-                (target_width, height + highlight_offset),
+                (target_width, height + border_extent + highlight_offset),
             ),
         }
         for side, (
@@ -488,7 +489,7 @@ class Panel2D(UI):
             new_position = click_position - self._drag_offset
             self.set_position(new_position)
 
-    def _highlight_resize_edge(self, side, highlighted):
+    def _highlight_resize_edge(self, side, highlighted, event):
         """
         Highlight or restore one resize edge.
 
@@ -498,8 +499,14 @@ class Panel2D(UI):
             The panel edge being highlighted.
         highlighted : bool
             Whether the edge should be highlighted.
+        event : PointerEvent
+            The pointer event that entered or left the resize edge.
         """
         self.resize_highlights[side].set_visibility(highlighted)
+        canvas = getattr(event.root, "_target", None)
+        if canvas is not None and hasattr(canvas, "set_cursor"):
+            cursor = "ew-resize" if side in ("left", "right") else "ns-resize"
+            canvas.set_cursor(cursor if highlighted else "default")
 
     def _resize_edge_pressed(self, event, side):
         """
