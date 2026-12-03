@@ -743,7 +743,8 @@ def _set_pointer_hidden(canvas, hidden):
     """
     if canvas.get_closed():
         return
-    if isinstance(canvas, GlfwCanvas):
+    # rendercanvas has no public GLFW window handle; fall back to its own cursor.
+    if isinstance(canvas, GlfwCanvas) and hasattr(canvas, "_window"):
         mode = glfw.CURSOR_HIDDEN if hidden else glfw.CURSOR_NORMAL
         glfw.set_input_mode(canvas._window, glfw.CURSOR, mode)
     else:
@@ -798,6 +799,8 @@ class ShowManager:
         A function that updates the ImGui UI elements each frame.
     """
 
+    _STROKE_INITIAL_CAPACITY = 64
+
     def __init__(
         self,
         *,
@@ -847,7 +850,8 @@ class ShowManager:
         self._stroke_thickness = 2.0
         self._stroke_screen = None
         self._stroke_plane_point = None
-        self._stroke_points = []
+        self._stroke_points = None
+        self._stroke_size = 0
         self._stroke_actor = None
         self._ui_state = UIContextState()
 
@@ -1044,6 +1048,9 @@ class ShowManager:
         self._repeat_key_event = None
         self._is_dragging = False
         self._drag_target = None
+        self._stroke_screen = None
+        self._stroke_actor = None
+        self._hide_pencil()
         self._pointer_resync_pending = True
         for screen in self.screens:
             pending = list(screen.scene.ui_elements)
@@ -2094,14 +2101,29 @@ class ShowManager:
         self.enable_events = value
         if not value:
             self._reset_interaction_state()
+        self._set_controllers_enabled(value)
+
+    def _set_controllers_enabled(self, enabled):
+        """
+        Set the camera controllers' state, unless drawing owns the camera.
+
+        A visible loader keeps the controllers off; the state is applied when it
+        hides.
+
+        Parameters
+        ----------
+        enabled : bool
+            Whether the controllers should be enabled.
+        """
+        enabled = enabled and not self._drawing
         if self._loader_callback_name is not None:
             self._loader_controller_states = [
-                (controller, value) for controller, _ in self._loader_controller_states
+                (controller, enabled)
+                for controller, _ in self._loader_controller_states
             ]
+            return
         for screen in self.screens:
-            screen.controller.enabled = (
-                value if self._loader_callback_name is None else False
-            ) and not self._drawing
+            screen.controller.enabled = enabled
 
     @property
     def drawing_enabled(self):
@@ -2141,23 +2163,28 @@ class ShowManager:
             self._pencil.set_visibility(False)
         self._pencil.color = pencil_color
         self._drawing = True
-        self._toggle_screen_controllers(disable=True)
+        self._set_controllers_enabled(self.enable_events)
 
     def disable_drawing(self):
         """Disable free-hand drawing and restore the camera controllers."""
         self._drawing = False
         self._stroke_screen = None
         self._stroke_actor = None
+        self._hide_pencil()
+        self._set_controllers_enabled(self.enable_events)
+        self.render()
+
+    def _hide_pencil(self):
+        """Hide the pencil icon, if any, and show the OS pointer again."""
         if self._pencil is not None:
             self._pencil.set_visibility(False)
             _set_pointer_hidden(self.window, False)
-        self._toggle_screen_controllers(disable=not self.enable_events)
-        self.render()
 
     def clear_drawing(self):
         """Remove every stroke drawn so far."""
         for stroke in self._strokes:
-            stroke.parent.remove(stroke)
+            if stroke.parent is not None:
+                stroke.parent.remove(stroke)
         self._strokes.clear()
         self._stroke_actor = None
         self.render()
@@ -2180,7 +2207,12 @@ class ShowManager:
             if event.button == 1 and screen is not None and not UIContext.hot_ui:
                 self._stroke_screen = screen
                 self._stroke_plane_point = self._stroke_plane_center(screen)
-                self._stroke_points = [self._pointer_on_plane(event)]
+                self._stroke_points = np.full(
+                    (self._STROKE_INITIAL_CAPACITY, 3),
+                    self._pointer_on_plane(event),
+                    dtype=np.float32,
+                )
+                self._stroke_size = 1
         elif event.type == EventType.POINTER_MOVE:
             self._move_pencil(screen, event)
             if self._stroke_screen is not None:
@@ -2202,8 +2234,9 @@ class ShowManager:
         Returns
         -------
         ndarray, shape (3,)
-            Center of the bounding box of the non-stroke actors, or the point one
-            unit in front of the camera when there are none.
+            Center of the bounding box of the non-stroke actors, or the point in
+            front of the camera midway (geometrically) between its near and far
+            planes when there are none.
         """
         boxes = [
             box
@@ -2212,7 +2245,9 @@ class ShowManager:
             and (box := child.get_world_bounding_box()) is not None
         ]
         if not boxes:
-            return screen.camera.world.position + screen.camera.world.forward
+            camera = screen.camera
+            depth = np.sqrt(camera.near * camera.far)
+            return camera.world.position + depth * camera.world.forward
         boxes = np.stack(boxes)
         return 0.5 * (boxes[:, 0].min(axis=0) + boxes[:, 1].max(axis=0))
 
@@ -2257,11 +2292,26 @@ class ShowManager:
         event : PointerEvent
             The PyGfx pointer event object.
         """
-        point = self._pointer_on_plane(event)
-        if np.array_equal(point, self._stroke_points[-1]):
+        point = self._pointer_on_plane(event).astype(np.float32)
+        size = self._stroke_size
+        if np.array_equal(point, self._stroke_points[size - 1]):
             return
-        self._stroke_points.append(point)
-        geometry = Geometry(positions=np.asarray(self._stroke_points, dtype=np.float32))
+        grown = size == len(self._stroke_points)
+        if grown:
+            points = np.full((2 * size, 3), point, dtype=np.float32)
+            points[:size] = self._stroke_points
+            self._stroke_points = points
+        self._stroke_points[size] = point
+        size += 1
+        self._stroke_size = size
+        if not grown and self._stroke_actor is not None:
+            positions = self._stroke_actor.geometry.positions
+            positions.update_range(size - 1, 1)
+            positions.draw_range = (0, size)
+            return
+        # Unused capacity repeats a stroke point, so the bounding box stays exact.
+        geometry = Geometry(positions=self._stroke_points)
+        geometry.positions.draw_range = (0, size)
         if self._stroke_actor is None:
             self._stroke_actor = create_line(
                 geometry,

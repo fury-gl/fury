@@ -2178,6 +2178,24 @@ def _strokes(show_m, screen=0):
     return list(main_scene.iter(lambda obj: isinstance(obj, actor.Line)))
 
 
+def _stroke_points(stroke):
+    """
+    Get the points drawn so far in a stroke.
+
+    Parameters
+    ----------
+    stroke : Line
+        Stroke actor created by drawing.
+
+    Returns
+    -------
+    ndarray, shape (n, 3)
+        Positions inside the stroke's draw range.
+    """
+    positions = stroke.geometry.positions
+    return np.asarray(positions.data[: positions.draw_range[1]], dtype=float)
+
+
 def _sphere_manager(**kwargs):
     """
     Build an offscreen manager looking at a sphere centered on the origin.
@@ -2261,7 +2279,7 @@ def test_drawing_stroke_follows_pointer_on_camera_facing_plane():
     _drag(show_m, pixels)
 
     (stroke,) = _strokes(show_m)
-    points = np.asarray(stroke.geometry.positions.data, dtype=float)
+    points = _stroke_points(stroke)
     np.testing.assert_allclose(
         _project_to_pixels(show_m, points)[[0, -1]], pixels[[0, -1]], atol=1e-2
     )
@@ -2284,14 +2302,14 @@ def test_drawing_strokes_keep_depth_after_camera_orbit():
 
     camera = screen.camera
     expected_depth = (0.0 - np.asarray(camera.world.position)) @ camera.world.forward
-    points = np.asarray(_strokes(show_m)[-1].geometry.positions.data, dtype=float)
+    points = _stroke_points(_strokes(show_m)[-1])
     depth = (points - camera.world.position) @ camera.world.forward
     np.testing.assert_allclose(depth, expected_depth, rtol=1e-4)
     assert len(_strokes(show_m)) == 2
 
 
 def test_drawing_in_empty_scene_uses_plane_in_front_of_camera():
-    """With nothing to bound, the stroke plane is one unit in front of the camera."""
+    """With nothing to bound, the stroke plane lies inside the camera's depth range."""
     show_m = ShowManager(
         scene=Scene(), size=(200, 100), window_type="offscreen", pixel_ratio=1
     )
@@ -2301,9 +2319,28 @@ def test_drawing_in_empty_scene_uses_plane_in_front_of_camera():
     _drag(show_m, [(20, 20), (150, 80)])
 
     (stroke,) = _strokes(show_m)
-    points = np.asarray(stroke.geometry.positions.data, dtype=float)
+    points = _stroke_points(stroke)
     depth = (points - camera.world.position) @ camera.world.forward
-    np.testing.assert_allclose(depth, 1.0, rtol=1e-4)
+    assert camera.near < depth[0] < camera.far
+    np.testing.assert_allclose(depth, depth[0], rtol=1e-4)
+
+
+def test_drawing_long_stroke_keeps_every_point_in_order():
+    """A stroke longer than its initial buffer keeps all points and its bounds."""
+    show_m = _sphere_manager()
+    show_m.enable_drawing()
+    pixels = np.array([[10.0 + i, 20.0 + i % 7] for i in range(150)])
+
+    _drag(show_m, pixels)
+
+    (stroke,) = _strokes(show_m)
+    np.testing.assert_allclose(
+        _project_to_pixels(show_m, _stroke_points(stroke)), pixels, atol=1e-2
+    )
+    bounds = stroke.get_bounding_box()
+    points = _stroke_points(stroke)
+    np.testing.assert_allclose(bounds[0], points.min(axis=0), atol=1e-5)
+    np.testing.assert_allclose(bounds[1], points.max(axis=0), atol=1e-5)
 
 
 def test_drawing_disabled_ignores_pointer_but_keeps_strokes():
@@ -2344,6 +2381,20 @@ def test_clear_drawing_removes_strokes():
     assert show_m.drawing_enabled
     _drag(show_m, [(20, 20), (60, 40)])
     assert len(_strokes(show_m)) == 1
+
+
+def test_clear_drawing_skips_strokes_removed_from_the_scene():
+    """A stroke already removed through the scene does not break clear_drawing."""
+    show_m = _sphere_manager()
+    show_m.enable_drawing()
+    _drag(show_m, [(20, 20), (60, 40)])
+    _drag(show_m, [(30, 60), (80, 10)])
+    first, _ = _strokes(show_m)
+    show_m.screens[0].scene.remove(first)
+
+    show_m.clear_drawing()
+
+    assert _strokes(show_m) == []
 
 
 def test_drawing_stroke_goes_to_screen_under_pointer():
@@ -2455,3 +2506,88 @@ def test_drawing_pencil_color_applies_on_every_enable():
         image = render()
         pencil = image[(image != baseline).any(axis=-1)]
         assert pencil.mean(axis=0).argmax() == channel
+
+
+def test_drawing_keeps_camera_controller_off_across_loader():
+    """Drawing owns the camera controller whatever order the loader is used in."""
+    show_m = _sphere_manager()
+    controller = show_m.screens[0].controller
+    try:
+        show_m.show_loader()
+        show_m.enable_drawing()
+        show_m.hide_loader()
+        assert not controller.enabled
+
+        show_m.show_loader()
+        show_m.set_enable_events(True)
+        show_m.hide_loader()
+        assert not controller.enabled
+
+        show_m.show_loader()
+        show_m.disable_drawing()
+        show_m.hide_loader()
+        assert controller.enabled
+    finally:
+        show_m.close()
+
+
+def test_drawing_loader_hidden_after_drawing_disabled_restores_controller():
+    """Ending drawing under a visible loader re-enables the camera on hide."""
+    show_m = _sphere_manager()
+    try:
+        show_m.enable_drawing()
+        show_m.show_loader()
+        show_m.disable_drawing()
+        show_m.hide_loader()
+        assert show_m.screens[0].controller.enabled
+    finally:
+        show_m.close()
+
+
+@pytest.mark.parametrize("interrupt", ["events_off", "loader"])
+def test_drawing_stroke_ends_when_input_is_interrupted(interrupt):
+    """A blocked pointer-up must not leave a stroke following the pointer."""
+    show_m = _sphere_manager()
+    try:
+        show_m.enable_drawing()
+        _pointer(show_m, "pointer_down", 20, 20, pressed=True)
+        _pointer(show_m, "pointer_move", 40, 30, pressed=True)
+        if interrupt == "events_off":
+            show_m.set_enable_events(False)
+            show_m.set_enable_events(True)
+        else:
+            show_m.show_loader()
+            show_m.hide_loader()
+        (stroke,) = _strokes(show_m)
+        n_points = len(_stroke_points(stroke))
+
+        _pointer(show_m, "pointer_move", 80, 50, pressed=False)
+        assert len(_stroke_points(stroke)) == n_points
+
+        _drag(show_m, [(20, 60), (60, 70)])
+        assert len(_strokes(show_m)) == 2
+    finally:
+        show_m.close()
+
+
+def test_drawing_pencil_hides_when_events_are_disabled():
+    """Disabling events removes the pencil icon, which is gated from then on."""
+    show_m = ShowManager(
+        scene=Scene(), size=(200, 100), window_type="offscreen", pixel_ratio=1
+    )
+
+    def render():
+        show_m.render()
+        show_m.window.draw()
+        return show_m.snapshot(fname=None)[..., :3].astype(int)
+
+    try:
+        baseline = render()
+        show_m.enable_drawing()
+        _pointer(show_m, "pointer_move", 150, 60, pressed=False)
+        assert (render() != baseline).any()
+
+        show_m.set_enable_events(False)
+        assert (render() == baseline).all()
+    finally:
+        show_m.close()
