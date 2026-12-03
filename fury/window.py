@@ -14,11 +14,13 @@ import os
 import sys
 
 from PIL.Image import fromarray as image_from_array
+import glfw
 import numpy as np
 from scipy import ndimage
 
 from fury.actor import Group
-from fury.actor.core import create_axes_helper
+from fury.actor.core import create_axes_helper, create_line
+from fury.colormap import normalize_colors
 from fury.decorators import warn_on_args_to_kwargs
 from fury.io import load_image
 from fury.lib import (
@@ -30,8 +32,11 @@ from fury.lib import (
     Controller,
     DirectionalLight,
     EventType,
+    Geometry,
     GfxGroup,
+    GlfwCanvas,
     JupyterCanvas,
+    LineMaterial,
     MeshStandardMaterial,
     OffscreenCanvas,
     PerspectiveCamera,
@@ -54,7 +59,8 @@ from fury.lib import (
 )
 from fury.motion import Animation, CameraAnimation, Timeline
 from fury.optpkg import optional_package
-from fury.ui import UI, UIContext
+from fury.ui import UI, Icon2D, UIContext
+from fury.ui.helpers import Anchor
 
 cv2, have_cv2, _ = optional_package(
     "cv2",
@@ -498,7 +504,7 @@ def update_camera(camera, *, size=None, target=None, view_dir=None, view_up=None
             camera.world.reference_up = view_up
 
 
-def _get_scene_center(camera, scene):
+def _get_scene_center(camera, scene, *, exclude=()):
     """
     Center of scene using the bounding box.
 
@@ -510,15 +516,26 @@ def _get_scene_center(camera, scene):
         Scene used for calculating the center.
         If the scene is empty, the center is calculated based on the camera position and
         forward direction.
+    exclude : sequence of Object, optional
+        Children of the main scene left out of the bounding box.
 
     Returns
     -------
     ndarray
         The center of the scene as a 3D numpy array.
     """
-    bbox = scene.main_scene.get_world_bounding_box()
-    if bbox is not None and np.isfinite(bbox).all():
-        return np.asarray(0.5 * (bbox[0] + bbox[1]), dtype=np.float32)
+    boxes = [
+        child.get_world_bounding_box()
+        for child in scene.main_scene.children
+        if child not in exclude
+    ]
+    boxes = np.array(
+        [box for box in boxes if box is not None and np.isfinite(box).all()]
+    )
+    if boxes.size:
+        return np.asarray(
+            0.5 * (boxes[:, 0].min(axis=0) + boxes[:, 1].max(axis=0)), dtype=np.float32
+        )
 
     camera_pos = np.asarray(camera.world.position, dtype=np.float32)
     return camera_pos + np.asarray(camera.world.forward, dtype=np.float32)
@@ -713,6 +730,29 @@ def calculate_screen_sizes(screens, size):
     return screen_bbs
 
 
+def _set_pointer_hidden(canvas, hidden):
+    """
+    Hide or show the OS mouse pointer over a canvas.
+
+    GLFW's "none" cursor is an all-transparent image that Windows draws as a
+    black square, so GLFW windows use the hidden-cursor input mode instead.
+
+    Parameters
+    ----------
+    canvas : BaseRenderCanvas
+        Canvas whose pointer is hidden or shown.
+    hidden : bool
+        True to hide the pointer.
+    """
+    if canvas.get_closed():
+        return
+    if isinstance(canvas, GlfwCanvas):
+        mode = glfw.CURSOR_HIDDEN if hidden else glfw.CURSOR_NORMAL
+        glfw.set_input_mode(canvas._window, glfw.CURSOR, mode)
+    else:
+        canvas.set_cursor("none" if hidden else "default")
+
+
 class ShowManager:
     """
     Show manager for the rendering window.
@@ -802,6 +842,16 @@ class ShowManager:
         self._window_type = self._setup_window(window_type)
         self._is_dragging = False
         self._drag_target = None
+        self._drawing = False
+        self._pencil = None
+        self._pencil_scene = None
+        self._strokes = []
+        self._stroke_color = (1.0, 0.0, 0.0)
+        self._stroke_thickness = 2.0
+        self._stroke_screen = None
+        self._stroke_plane_point = None
+        self._stroke_points = []
+        self._stroke_actor = None
 
         if renderer is None:
             renderer = Renderer(self.window)
@@ -823,6 +873,12 @@ class ShowManager:
             self._handle_key_event,
             EventType.KEY_DOWN,
             EventType.KEY_UP,
+        )
+        self.renderer.add_event_handler(
+            self._handle_drawing,
+            EventType.POINTER_DOWN,
+            EventType.POINTER_UP,
+            EventType.POINTER_MOVE,
         )
 
         self._total_screens = 0
@@ -872,7 +928,7 @@ class ShowManager:
             If True, deactivates the screen controllers; if False, enables them.
         """
         for screen in self.screens:
-            screen.controller.enabled = not disable
+            screen.controller.enabled = not (disable or self._drawing)
 
     def _register_drag(self, event):
         """
@@ -1739,7 +1795,189 @@ class ShowManager:
         else:
             self.renderer.disable_events()
         for s in self.screens:
-            s.controller.enabled = value
+            s.controller.enabled = value and not self._drawing
+
+    @property
+    def drawing_enabled(self):
+        """
+        Whether free-hand drawing is enabled.
+
+        Returns
+        -------
+        bool
+            True if dragging with the left button draws strokes.
+        """
+        return self._drawing
+
+    def enable_drawing(self, *, color=(1, 0, 0), thickness=2.0, pencil_color="#808080"):
+        """
+        Enable free-hand drawing with the left mouse button.
+
+        Each drag adds a line on the camera-facing plane through the scene
+        center. A pencil icon replaces the mouse pointer and the camera controllers
+        are disabled until `disable_drawing` is called.
+
+        Parameters
+        ----------
+        color : tuple or str, optional
+            RGB, RGBA or HEX color of new strokes.
+        thickness : float, optional
+            Thickness of new strokes in logical pixels.
+        pencil_color : tuple or str, optional
+            RGB, RGBA or HEX color of the pencil icon.
+        """
+        self._stroke_color = tuple(normalize_colors(color)[0])
+        self._stroke_thickness = thickness
+        if self._pencil is None:
+            self._pencil = Icon2D("pencil")
+            self._pencil.z_order = 100
+            self._pencil.actor.material.pick_write = False
+            self._pencil.set_visibility(False)
+        self._pencil.color = pencil_color
+        self._drawing = True
+        self._toggle_screen_controllers(disable=True)
+
+    def disable_drawing(self):
+        """Disable free-hand drawing and restore the camera controllers."""
+        self._drawing = False
+        self._stroke_screen = None
+        self._stroke_actor = None
+        if self._pencil is not None:
+            self._pencil.set_visibility(False)
+            _set_pointer_hidden(self.window, False)
+        self._toggle_screen_controllers(disable=not self.enable_events)
+        self.render()
+
+    def clear_drawing(self):
+        """Remove every stroke drawn so far."""
+        for stroke in self._strokes:
+            stroke.parent.remove(stroke)
+        self._strokes.clear()
+        self._stroke_actor = None
+        self.render()
+
+    def _handle_drawing(self, event):
+        """
+        Draw strokes and move the pencil icon from global pointer events.
+
+        Parameters
+        ----------
+        event : PointerEvent
+            The PyGfx pointer event object.
+        """
+        if not self._drawing:
+            return
+        screen = next(
+            (s for s in self.screens if s.viewport.is_inside(event.x, event.y)), None
+        )
+        if event.type == EventType.POINTER_DOWN:
+            if event.button == 1 and screen is not None and not UIContext.hot_ui:
+                self._stroke_screen = screen
+                self._stroke_plane_point = _get_scene_center(
+                    screen.camera, screen.scene, exclude=self._strokes
+                )
+                self._stroke_points = [self._pointer_on_plane(event)]
+        elif event.type == EventType.POINTER_MOVE:
+            self._move_pencil(screen, event)
+            if self._stroke_screen is not None:
+                self._extend_stroke(event)
+            self.render()
+        else:
+            self._stroke_screen = None
+            self._stroke_actor = None
+
+    def _pointer_on_plane(self, event):
+        """
+        Unproject a pointer position onto the current stroke plane.
+
+        Parameters
+        ----------
+        event : PointerEvent
+            The PyGfx pointer event object.
+
+        Returns
+        -------
+        ndarray, shape (3,)
+            World position under the pointer on the camera-facing stroke plane.
+        """
+        camera = self._stroke_screen.camera
+        x, y, width, height = self._stroke_screen.viewport.rect
+        ndc = (2 * (event.x - x) / width - 1, 1 - 2 * (event.y - y) / height)
+        near, far = (
+            linalg.vec_transform(
+                linalg.vec_unproject(
+                    ndc, camera.projection_matrix_inverse, matrix_is_inv=True, depth=d
+                ),
+                camera.world.matrix,
+            )
+            for d in (0, 1)
+        )
+        forward = camera.world.forward
+        ray = far - near
+        return near + ray * ((self._stroke_plane_point - near) @ forward) / (
+            ray @ forward
+        )
+
+    def _extend_stroke(self, event):
+        """
+        Append the pointer position to the current stroke and update its line.
+
+        Parameters
+        ----------
+        event : PointerEvent
+            The PyGfx pointer event object.
+        """
+        point = self._pointer_on_plane(event)
+        if np.array_equal(point, self._stroke_points[-1]):
+            return
+        self._stroke_points.append(point)
+        geometry = Geometry(positions=np.asarray(self._stroke_points, dtype=np.float32))
+        if self._stroke_actor is None:
+            self._stroke_actor = create_line(
+                geometry,
+                LineMaterial(
+                    color=self._stroke_color,
+                    thickness=self._stroke_thickness,
+                    pick_write=False,
+                    depth_test=False,
+                ),
+            )
+            self._stroke_actor.render_order = 1
+            self._stroke_screen.scene.add(self._stroke_actor)
+            self._strokes.append(self._stroke_actor)
+        else:
+            self._stroke_actor.geometry = geometry
+
+    def _move_pencil(self, screen, event):
+        """
+        Place the pencil icon at the pointer and hide the OS pointer while it shows.
+
+        The icon is hidden when the pointer is outside every screen or over UI.
+
+        Parameters
+        ----------
+        screen : Screen or None
+            Screen under the pointer, if any.
+        event : PointerEvent
+            The PyGfx pointer event object.
+        """
+        visible = screen is not None and not UIContext.hot_ui
+        if visible:
+            x, y, _, height = screen.viewport.rect
+            if self._pencil_scene is not screen.scene:
+                if self._pencil_scene is not None:
+                    self._pencil_scene.remove(self._pencil)
+                screen.scene.add(self._pencil)
+                self._pencil_scene = screen.scene
+            # UI coordinates are canvas-relative while the overlay camera covers
+            # only this screen's viewport.
+            self._pencil.set_position(
+                (event.x - x, UIContext.canvas_size[1] - height + event.y - y),
+                y_anchor=Anchor.BOTTOM,
+            )
+        if visible != self._pencil.actor.visible:
+            self._pencil.set_visibility(visible)
+            _set_pointer_hidden(self.window, visible)
 
     def get_fps(self):
         """
