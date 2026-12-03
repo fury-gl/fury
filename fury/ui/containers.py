@@ -33,6 +33,8 @@ class Panel2D(UI):
         Width of the border.
     has_border : bool, optional
         If the panel should have borders.
+    resizable : bool, optional
+        If the panel should support interactive edge resizing.
 
     Attributes
     ----------
@@ -55,6 +57,7 @@ class Panel2D(UI):
         border_color=(1, 1, 1),
         border_width=0,
         has_border=False,
+        resizable=False,
     ):
         """Initialize class instance."""
         self.border_sides = ["left", "right", "top", "bottom"]
@@ -65,6 +68,7 @@ class Panel2D(UI):
             "bottom": (0.0, 1.0),
         }
         self.has_border = has_border
+        self.resizable = resizable
         self._border_color = border_color
         self._border_width = border_width
         super().__init__(position=position)
@@ -86,56 +90,61 @@ class Panel2D(UI):
         self.element_offsets = []
         self.background = Rectangle2D(size=(1, 1))
 
-        self.resize_targets = {
-            "left": Rectangle2D(
-                size=(self._resize_target_width, 1),
-                opacity=0,
-            ),
-            "right": Rectangle2D(
-                size=(self._resize_target_width, 1),
-                opacity=0,
-            ),
-            "top": Rectangle2D(
-                size=(1, self._resize_target_width),
-                opacity=0,
-            ),
-            "bottom": Rectangle2D(
-                size=(1, self._resize_target_width),
-                opacity=0,
-            ),
-        }
-        self.resize_highlights = {
-            "left": Rectangle2D(
-                size=(self._resize_highlight_width, 1),
-                color=self._resize_highlight_color,
-            ),
-            "right": Rectangle2D(
-                size=(self._resize_highlight_width, 1),
-                color=self._resize_highlight_color,
-            ),
-            "top": Rectangle2D(
-                size=(1, self._resize_highlight_width),
-                color=self._resize_highlight_color,
-            ),
-            "bottom": Rectangle2D(
-                size=(1, self._resize_highlight_width),
-                color=self._resize_highlight_color,
-            ),
-        }
-        for side, target in self.resize_targets.items():
-            target.on_hover = lambda event, side=side: self._highlight_resize_edge(
-                side, True, event
-            )
-            target.on_dishover = lambda event, side=side: self._highlight_resize_edge(
-                side, False, event
-            )
-            target.on_left_mouse_button_pressed = lambda event, side=side: (
-                self._resize_edge_pressed(event, side)
-            )
-            target.on_left_mouse_button_dragged = self._resize_edge_dragged
-            self.add_element(target, (0, 0), _is_internal=True)
-            self.resize_highlights[side].set_visibility(False)
-            self.add_element(self.resize_highlights[side], (0, 0), _is_internal=True)
+        self.resize_targets = {}
+        self.resize_highlights = {}
+        if self.resizable:
+            self.resize_targets = {
+                "left": Rectangle2D(
+                    size=(self._resize_target_width, 1),
+                    opacity=0,
+                ),
+                "right": Rectangle2D(
+                    size=(self._resize_target_width, 1),
+                    opacity=0,
+                ),
+                "top": Rectangle2D(
+                    size=(1, self._resize_target_width),
+                    opacity=0,
+                ),
+                "bottom": Rectangle2D(
+                    size=(1, self._resize_target_width),
+                    opacity=0,
+                ),
+            }
+            self.resize_highlights = {
+                "left": Rectangle2D(
+                    size=(self._resize_highlight_width, 1),
+                    color=self._resize_highlight_color,
+                ),
+                "right": Rectangle2D(
+                    size=(self._resize_highlight_width, 1),
+                    color=self._resize_highlight_color,
+                ),
+                "top": Rectangle2D(
+                    size=(1, self._resize_highlight_width),
+                    color=self._resize_highlight_color,
+                ),
+                "bottom": Rectangle2D(
+                    size=(1, self._resize_highlight_width),
+                    color=self._resize_highlight_color,
+                ),
+            }
+            for side, target in self.resize_targets.items():
+                target.on_hover = lambda event, side=side: self._highlight_resize_edge(
+                    side, True, event
+                )
+                target.on_dishover = lambda event, side=side: (
+                    self._highlight_resize_edge(side, False, event)
+                )
+                target.on_left_mouse_button_pressed = lambda event, side=side: (
+                    self._resize_edge_pressed(event, side)
+                )
+                target.on_left_mouse_button_dragged = self._resize_edge_dragged
+                self.add_element(target, (0, 0), _is_internal=True)
+                self.resize_highlights[side].set_visibility(False)
+                self.add_element(
+                    self.resize_highlights[side], (0, 0), _is_internal=True
+                )
 
         if self.has_border:
             self.borders = {
@@ -226,7 +235,8 @@ class Panel2D(UI):
 
             self.update_border_coords()
 
-        self._update_resize_target_geometry()
+        if self.resizable:
+            self._update_resize_target_geometry()
 
     def _update_actors_position(self):
         """Update the position of the internal actors."""
@@ -246,10 +256,14 @@ class Panel2D(UI):
 
             element.set_position(coords + offset)
 
-        self._update_resize_target_geometry()
+        if self.resizable:
+            self._update_resize_target_geometry()
 
     def _update_resize_target_geometry(self):
         """Keep resize hit areas and highlights outside the panel edges."""
+        if not self.resizable:
+            return
+
         width, height = self.size
         target_width = self._resize_target_width
         highlight_width = self._resize_highlight_width

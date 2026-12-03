@@ -16,6 +16,9 @@ def test_panel2d_initialization_default():
 
     npt.assert_equal(panel.size, (100, 100))
     npt.assert_equal(panel.has_border, False)
+    assert panel.resizable is False
+    assert panel.resize_targets == {}
+    assert panel.resize_highlights == {}
     npt.assert_array_almost_equal(panel.color, [0.1, 0.1, 0.1])
     npt.assert_almost_equal(panel.opacity, 0.7)
     assert panel.background in panel._elements
@@ -109,7 +112,7 @@ def test_panel2d_resize_and_border_sync():
 
 def test_panel2d_resize_targets_hover_highlighting():
     """Test hover highlighting for each resize edge."""
-    panel = ui.Panel2D(size=(100, 80))
+    panel = ui.Panel2D(size=(100, 80), resizable=True)
     sides = {"left", "right", "top", "bottom"}
 
     assert set(panel.resize_targets) == sides
@@ -132,7 +135,7 @@ def test_panel2d_resize_targets_hover_highlighting():
 
 def test_panel2d_edge_resize_behavior():
     """Test resizing each Panel2D edge and preserving the opposite edge."""
-    panel = ui.Panel2D(size=(100, 80), position=(40, 60))
+    panel = ui.Panel2D(size=(100, 80), position=(40, 60), resizable=True)
     cases = [
         ("right", 20, 0, (120, 80), (40, 60)),
         ("left", 20, 0, (80, 80), (60, 60)),
@@ -163,7 +166,7 @@ def test_panel2d_edge_resize_behavior():
 
 def test_panel2d_edge_resize_minimum_size():
     """Test left and top edges clamp to one pixel with opposite edges fixed."""
-    panel = ui.Panel2D(size=(100, 80), position=(40, 60))
+    panel = ui.Panel2D(size=(100, 80), position=(40, 60), resizable=True)
     for side, delta, dimension, fixed_edge in [
         ("left", (200, 0), 0, "right"),
         ("top", (0, 200), 1, "bottom"),
@@ -196,6 +199,7 @@ def test_panel2d_resize_target_geometry_with_and_without_border():
             position=(20, 30),
             has_border=has_border,
             border_width=border_extent,
+            resizable=True,
         )
         panel.resize((140, 110))
         expected = {
