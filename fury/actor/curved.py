@@ -1843,10 +1843,10 @@ def _create_streamtube_baked(
         line_max = line.max(axis=0)
         min_point = np.minimum(min_point, line_min)
         max_point = np.maximum(max_point, line_max)
-    if not np.isfinite(min_point).all():
+    if all(line.size == 0 for line in lines_arr):
         min_point = max_point = np.zeros(3, dtype=np.float32)
-    # CPU-side bounds use every placeholder vertex before GPU baking.
-    # Keep unused placeholders inside the real bounds, not at the origin.
+    # Placeholder positions feed the mesh bounding box before GPU baking, so
+    # they must lie within the data extrema, not at the origin.
     positions_data[:] = min_point
     positions_data[1] = max_point
 
