@@ -6,6 +6,7 @@ import jinja2
 import pygfx as gfx
 import pylinalg
 from rendercanvas.auto import RenderCanvas, loop
+from rendercanvas.glfw import RenderCanvas as GlfwRenderCanvas
 from rendercanvas.offscreen import RenderCanvas as OffscreenRenderCanvas
 import wgpu
 
@@ -108,6 +109,7 @@ ScreenCoordsCamera = gfx.ScreenCoordsCamera
 Renderer = gfx.WgpuRenderer
 UIRenderer = ImguiRenderer
 Canvas = RenderCanvas
+GlfwCanvas = GlfwRenderCanvas
 OffscreenCanvas = OffscreenRenderCanvas
 BaseShader = gfx.renderers.wgpu.BaseShader
 MeshPhongShader = gfx.renderers.wgpu.shaders.meshshader.MeshPhongShader
