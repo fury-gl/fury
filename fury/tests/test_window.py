@@ -1557,6 +1557,24 @@ def _strokes(show_m, screen=0):
     return list(main_scene.iter(lambda obj: isinstance(obj, actor.Line)))
 
 
+def _stroke_points(stroke):
+    """
+    Get the points drawn so far in a stroke.
+
+    Parameters
+    ----------
+    stroke : Line
+        Stroke actor created by drawing.
+
+    Returns
+    -------
+    ndarray, shape (n, 3)
+        Positions inside the stroke's draw range.
+    """
+    positions = stroke.geometry.positions
+    return np.asarray(positions.data[: positions.draw_range[1]], dtype=float)
+
+
 def _sphere_manager(**kwargs):
     """
     Build an offscreen manager looking at a sphere centered on the origin.
@@ -1640,7 +1658,7 @@ def test_drawing_stroke_follows_pointer_on_camera_facing_plane():
     _drag(show_m, pixels)
 
     (stroke,) = _strokes(show_m)
-    points = np.asarray(stroke.geometry.positions.data, dtype=float)
+    points = _stroke_points(stroke)
     np.testing.assert_allclose(
         _project_to_pixels(show_m, points)[[0, -1]], pixels[[0, -1]], atol=1e-2
     )
@@ -1663,7 +1681,7 @@ def test_drawing_strokes_keep_depth_after_camera_orbit():
 
     camera = screen.camera
     expected_depth = (0.0 - np.asarray(camera.world.position)) @ camera.world.forward
-    points = np.asarray(_strokes(show_m)[-1].geometry.positions.data, dtype=float)
+    points = _stroke_points(_strokes(show_m)[-1])
     depth = (points - camera.world.position) @ camera.world.forward
     np.testing.assert_allclose(depth, expected_depth, rtol=1e-4)
     assert len(_strokes(show_m)) == 2
@@ -1680,9 +1698,27 @@ def test_drawing_in_empty_scene_uses_plane_in_front_of_camera():
     _drag(show_m, [(20, 20), (150, 80)])
 
     (stroke,) = _strokes(show_m)
-    points = np.asarray(stroke.geometry.positions.data, dtype=float)
+    points = _stroke_points(stroke)
     depth = (points - camera.world.position) @ camera.world.forward
     np.testing.assert_allclose(depth, 1.0, rtol=1e-4)
+
+
+def test_drawing_long_stroke_keeps_every_point_in_order():
+    """A stroke longer than its initial buffer keeps all points and its bounds."""
+    show_m = _sphere_manager()
+    show_m.enable_drawing()
+    pixels = np.array([[10.0 + i, 20.0 + i % 7] for i in range(150)])
+
+    _drag(show_m, pixels)
+
+    (stroke,) = _strokes(show_m)
+    np.testing.assert_allclose(
+        _project_to_pixels(show_m, _stroke_points(stroke)), pixels, atol=1e-2
+    )
+    bounds = stroke.get_bounding_box()
+    points = _stroke_points(stroke)
+    np.testing.assert_allclose(bounds[0], points.min(axis=0), atol=1e-5)
+    np.testing.assert_allclose(bounds[1], points.max(axis=0), atol=1e-5)
 
 
 def test_drawing_disabled_ignores_pointer_but_keeps_strokes():
@@ -1723,6 +1759,20 @@ def test_clear_drawing_removes_strokes():
     assert show_m.drawing_enabled
     _drag(show_m, [(20, 20), (60, 40)])
     assert len(_strokes(show_m)) == 1
+
+
+def test_clear_drawing_skips_strokes_removed_from_the_scene():
+    """A stroke already removed through the scene does not break clear_drawing."""
+    show_m = _sphere_manager()
+    show_m.enable_drawing()
+    _drag(show_m, [(20, 20), (60, 40)])
+    _drag(show_m, [(30, 60), (80, 10)])
+    first, _ = _strokes(show_m)
+    show_m.screens[0].scene.remove(first)
+
+    show_m.clear_drawing()
+
+    assert _strokes(show_m) == []
 
 
 def test_drawing_stroke_goes_to_screen_under_pointer():

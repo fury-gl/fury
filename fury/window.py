@@ -736,7 +736,8 @@ def _set_pointer_hidden(canvas, hidden):
     """
     if canvas.get_closed():
         return
-    if isinstance(canvas, GlfwCanvas):
+    # rendercanvas has no public GLFW window handle; fall back to its own cursor.
+    if isinstance(canvas, GlfwCanvas) and hasattr(canvas, "_window"):
         mode = glfw.CURSOR_HIDDEN if hidden else glfw.CURSOR_NORMAL
         glfw.set_input_mode(canvas._window, glfw.CURSOR, mode)
     else:
@@ -791,6 +792,8 @@ class ShowManager:
         A function that updates the ImGui UI elements each frame.
     """
 
+    _STROKE_INITIAL_CAPACITY = 64
+
     def __init__(
         self,
         *,
@@ -840,7 +843,8 @@ class ShowManager:
         self._stroke_thickness = 2.0
         self._stroke_screen = None
         self._stroke_plane_point = None
-        self._stroke_points = []
+        self._stroke_points = None
+        self._stroke_size = 0
         self._stroke_actor = None
 
         if renderer is None:
@@ -1919,7 +1923,8 @@ class ShowManager:
     def clear_drawing(self):
         """Remove every stroke drawn so far."""
         for stroke in self._strokes:
-            stroke.parent.remove(stroke)
+            if stroke.parent is not None:
+                stroke.parent.remove(stroke)
         self._strokes.clear()
         self._stroke_actor = None
         self.render()
@@ -1942,7 +1947,12 @@ class ShowManager:
             if event.button == 1 and screen is not None and not UIContext.hot_ui:
                 self._stroke_screen = screen
                 self._stroke_plane_point = self._stroke_plane_center(screen)
-                self._stroke_points = [self._pointer_on_plane(event)]
+                self._stroke_points = np.full(
+                    (self._STROKE_INITIAL_CAPACITY, 3),
+                    self._pointer_on_plane(event),
+                    dtype=np.float32,
+                )
+                self._stroke_size = 1
         elif event.type == EventType.POINTER_MOVE:
             self._move_pencil(screen, event)
             if self._stroke_screen is not None:
@@ -2019,11 +2029,26 @@ class ShowManager:
         event : PointerEvent
             The PyGfx pointer event object.
         """
-        point = self._pointer_on_plane(event)
-        if np.array_equal(point, self._stroke_points[-1]):
+        point = self._pointer_on_plane(event).astype(np.float32)
+        size = self._stroke_size
+        if np.array_equal(point, self._stroke_points[size - 1]):
             return
-        self._stroke_points.append(point)
-        geometry = Geometry(positions=np.asarray(self._stroke_points, dtype=np.float32))
+        grown = size == len(self._stroke_points)
+        if grown:
+            points = np.full((2 * size, 3), point, dtype=np.float32)
+            points[:size] = self._stroke_points
+            self._stroke_points = points
+        self._stroke_points[size] = point
+        size += 1
+        self._stroke_size = size
+        if not grown and self._stroke_actor is not None:
+            positions = self._stroke_actor.geometry.positions
+            positions.update_range(size - 1, 1)
+            positions.draw_range = (0, size)
+            return
+        # Unused capacity repeats a stroke point, so the bounding box stays exact.
+        geometry = Geometry(positions=self._stroke_points)
+        geometry.positions.draw_range = (0, size)
         if self._stroke_actor is None:
             self._stroke_actor = create_line(
                 geometry,
