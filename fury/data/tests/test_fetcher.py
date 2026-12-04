@@ -4,6 +4,7 @@ from os.path import join as pjoin
 
 import numpy as np
 import numpy.testing as npt
+import pytest
 
 from fury.data import (
     fetch_gltf,
@@ -12,7 +13,6 @@ from fury.data import (
     read_viz_gltf,
     read_viz_icons,
 )
-from fury.data.fetcher import LUCIDE_ICONS_VERSION, _ensure_lucide_pack
 from fury.io import load_image
 
 if "FURY_HOME" in os.environ:
@@ -134,59 +134,6 @@ def test_fetch_viz_lucide_icons():
     npt.assert_(np.count_nonzero(filled[..., 3]) > np.count_nonzero(outline[..., 3]))
 
 
-def test_read_viz_icons_refreshes_an_outdated_lucide_pack():
-    _, folder = fetch_viz_lucide_icons()
-    pack = pjoin(folder, "lucide")
-    manifest_path = pjoin(pack, "manifest.json")
-    with open(manifest_path) as f:
-        manifest = json.load(f)
-    manifest["version"] = "0.0.0"
-    with open(manifest_path, "w") as f:
-        json.dump(manifest, f)
-    filled = pjoin(pack, "heart-filled.png")
-    os.remove(filled)
-    _ensure_lucide_pack.cache_clear()
-
-    npt.assert_equal(read_viz_icons(fname="heart-filled.png"), filled)
-    npt.assert_(os.path.isfile(filled))
-    with open(manifest_path) as f:
-        npt.assert_equal(json.load(f)["version"], LUCIDE_ICONS_VERSION)
-
-
-def test_read_viz_icons_keeps_a_current_pack_for_a_missing_icon():
-    _, folder = fetch_viz_lucide_icons()
-    pack = pjoin(folder, "lucide")
-    filled = pjoin(pack, "heart-filled.png")
-    os.remove(filled)
-    _ensure_lucide_pack.cache_clear()
-    try:
-        path = read_viz_icons(fname="hart.png")
-        npt.assert_equal(path, pjoin(pack, "hart.png"))
-        npt.assert_(not os.path.exists(path))
-        npt.assert_(not os.path.exists(filled))
-    finally:
-        fetch_viz_lucide_icons()
-
-
-def test_read_viz_icons_checks_the_lucide_pack_once_per_process():
-    _, folder = fetch_viz_lucide_icons()
-    pack = pjoin(folder, "lucide")
-    manifest_path = pjoin(pack, "manifest.json")
-    filled = pjoin(pack, "heart-filled.png")
-    _ensure_lucide_pack.cache_clear()
-    read_viz_icons(fname="heart.png")
-    with open(manifest_path) as f:
-        manifest = json.load(f)
-    manifest["version"] = "0.0.0"
-    with open(manifest_path, "w") as f:
-        json.dump(manifest, f)
-    os.remove(filled)
-    try:
-        read_viz_icons(fname="heart.png")
-        npt.assert_(not os.path.exists(filled))
-
-        _ensure_lucide_pack.cache_clear()
-        read_viz_icons(fname="heart.png")
-        npt.assert_(os.path.isfile(filled))
-    finally:
-        fetch_viz_lucide_icons()
+def test_read_viz_icons_rejects_a_missing_lucide_icon():
+    with pytest.raises(FileNotFoundError, match=r"lucide\.dev/icons"):
+        read_viz_icons(fname="play3.png")

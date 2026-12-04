@@ -546,7 +546,7 @@ cached in ``~/.fury/icons/lucide``. Every icon is available as ``<name>.png``,
 
 ``fury.data.read_viz_icons`` now defaults to ``style="lucide"`` instead of
 ``"icomoon"``. A call that relied on the old default with an icomoon file name
-now returns a path that does not exist.
+now raises ``FileNotFoundError``.
 
 .. code-block:: python
 
@@ -576,7 +576,9 @@ now returns a path that does not exist.
 
 ``fetch_viz_icons`` and ``fetch_viz_new_icons`` are unchanged, so the legacy
 sets stay available through ``style="icomoon"`` and ``style="new_icons"``.
-Icon names are listed at https://lucide.dev/icons.
+Icon names are listed at https://lucide.dev/icons. If an icon is listed there
+but FURY cannot find it, ``fury.data.fetch_viz_lucide_icons()`` extracts the
+pack again.
 
 
 13. FPS Display and Control
