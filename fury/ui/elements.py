@@ -22,10 +22,7 @@ __all__ = [
 ]
 
 
-import difflib
-import json
 from numbers import Number
-import os
 from string import printable
 import textwrap
 import warnings
@@ -77,10 +74,11 @@ class TexturedButton2D(Button2D):
         icon: ``{"icon": "heart", "color": "#F43F5E"}``. ``"icon"`` is the icon
         name without extension and ``"color"`` its color, in any form accepted by
         :func:`~fury.colormap.normalize_colors`, defaulting to the Lucide grey.
-        The optional ``"filled"`` boolean selects the filled version of the icon.
-        It defaults to True for the ``"selected"`` and ``"pressed-selected"``
-        states, so a toggled icon button turns solid, and to False otherwise. An
-        icon name that already ends in ``-filled`` is used as given.
+        In the ``"selected"`` and ``"pressed-selected"`` states the filled version
+        of the icon is shown, so a toggled icon button turns solid. Icons without
+        a distinct filled version, such as ``x``, look the same. An icon name that
+        already ends in ``-filled`` is used as given. The alpha of ``color`` is
+        ignored.
     position : (float, float)
         Absolute coordinates (x, y) for placement.
     size : (int, int)
@@ -91,8 +89,9 @@ class TexturedButton2D(Button2D):
     Raises
     ------
     ValueError
-        If a state dictionary has no ``"icon"`` key, or names an icon that is not
-        in the Lucide pack.
+        If a state dictionary has no ``"icon"`` key.
+    FileNotFoundError
+        If a state dictionary names an icon that is not in the Lucide pack.
     """
 
     def __init__(self, states, *, position=(0, 0), size=(30, 30), is_toggle=False):
@@ -119,7 +118,7 @@ class TexturedButton2D(Button2D):
             if isinstance(state, dict):
                 if "icon" not in state:
                     raise ValueError(f"State {name!r} has no 'icon' key: {state!r}.")
-                filled = state.get("filled", name in ("selected", "pressed-selected"))
+                filled = name in ("selected", "pressed-selected")
                 icon = state["icon"]
                 if filled and not str(icon).endswith("-filled"):
                     icon = f"{icon}-filled"
@@ -174,21 +173,10 @@ def _lucide_glyph(name):
 
     Raises
     ------
-    ValueError
-        If the pack has no icon called ``name``. The message lists the closest
-        icon names.
+    FileNotFoundError
+        If the pack has no icon called ``name``.
     """
-    manifest_path = read_viz_icons(fname="manifest.json")
-    with open(manifest_path) as f:
-        icons = json.load(f)["icons"]
-    names = icons + [f"{icon}-filled" for icon in icons]
-    if name not in names:
-        message = f"Unknown Lucide icon {name!r}."
-        close = difflib.get_close_matches(str(name), names, n=3)
-        if close:
-            message += f" Did you mean: {', '.join(close)}?"
-        raise ValueError(message)
-    icon = load_image(os.path.join(os.path.dirname(manifest_path), f"{name}.png"))
+    icon = load_image(read_viz_icons(fname=f"{name}.png"))
     glyph = np.full_like(icon, 255)
     glyph[..., 3] = icon[..., 3]
     return glyph
@@ -212,7 +200,8 @@ class Icon2D(ImageContainer2D):
     color : str, tuple, list or ndarray, optional
         Color of the icon strokes in any form accepted by
         :func:`~fury.colormap.normalize_colors`, such as a hex string or RGB
-        values in [0, 1] or [0, 255]. The default is the Lucide dark grey.
+        values in [0, 1] or [0, 255]. The default is the Lucide dark grey. The
+        alpha of an RGBA color is ignored.
 
     Attributes
     ----------
@@ -224,26 +213,12 @@ class Icon2D(ImageContainer2D):
 
     Raises
     ------
-    ValueError
+    FileNotFoundError
         If ``name`` is not an icon of the Lucide pack.
     """
 
     def __init__(self, name, *, position=(0, 0), size=(24, 24), color=ICON_COLOR):
-        """
-        Initialize the icon with the glyph of the named Lucide icon.
-
-        Parameters
-        ----------
-        name : str
-            Lucide icon name without extension, e.g. ``"house"``.
-        position : (float, float), optional
-            Absolute coordinates (x, y) of the top-left corner of the icon.
-        size : (int, int), optional
-            Width and height in pixels of the icon.
-        color : str, tuple, list or ndarray, optional
-            Color of the icon strokes, in any form accepted by
-            :func:`~fury.colormap.normalize_colors`.
-        """
+        """Initialize the icon."""
         super().__init__(_lucide_glyph(name), position=position, size=size)
         self.color = color
         self._name = name
@@ -272,7 +247,7 @@ class Icon2D(ImageContainer2D):
 
         Raises
         ------
-        ValueError
+        FileNotFoundError
             If ``name`` is not an icon of the Lucide pack.
         """
         self.set_img(_lucide_glyph(name))
@@ -4819,8 +4794,10 @@ class Card2D(UI):
         If True, the image is scaled to maintain its aspect ratio.
     actions : sequence of str, optional
         Lucide icon names shown as a row of icon buttons at the bottom of the
-        card, for example ``["heart", "bookmark"]``. Each one is a toggle
-        button, see the ``actions`` attribute to react to clicks.
+        card, for example ``["heart", "bookmark"]``, each one unique. Each is a
+        toggle button, see the ``actions`` attribute to react to clicks. The card
+        must be wide enough for the buttons and tall enough for the row below its
+        texts.
     z_order : int, optional
         The stacking priority of the card.
 
@@ -4837,6 +4814,11 @@ class Card2D(UI):
     actions : dict
         Maps each action icon name to its :class:`TexturedButton2D`. Empty when the
         card has no actions.
+
+    Raises
+    ------
+    ValueError
+        If ``actions`` has repeated names, or the card is too small for them.
     """
 
     def __init__(
@@ -4861,6 +4843,7 @@ class Card2D(UI):
         z_order=0,
     ):
         """Initialize the Card2D instance."""
+        # The layout depends on the number of actions before the buttons exist.
         self._action_names = [] if actions is None else list(actions)
         if len(set(self._action_names)) != len(self._action_names):
             raise ValueError(f"Card actions must be unique, got {self._action_names}.")
@@ -5010,10 +4993,9 @@ class Card2D(UI):
         size : (int, int)
             Card size (width, height) in pixels.
         """
+        self._image_size, _title_box_size, _body_box_size = self._calculate_sizes(size)
         self.card_size = size
         self.panel.resize(size)
-
-        self._image_size, _title_box_size, _body_box_size = self._calculate_sizes(size)
 
         bw = int(self.border_width)
         img_h = self._image_size[1]
@@ -5191,6 +5173,12 @@ class Card2D(UI):
         tuple
             Tuple of (image_size, title_box_size, body_box_size) where each
             is a tuple of (width, height) in pixels.
+
+        Raises
+        ------
+        ValueError
+            If the card has actions and is too narrow for their buttons or too
+            short for the row below its texts.
         """
         _width, _height = size
         bw = int(self.border_width)
@@ -5201,7 +5189,19 @@ class Card2D(UI):
 
         text_area_w = max(_width - 2 * self.padding, 1)
         footer_h = CARD_ACTION_SIZE + self.padding + bw if self._action_names else 0
-        remaining_h = max(_height - img_h - 3 * self.padding - footer_h, 2)
+        remaining_h = _height - img_h - 3 * self.padding - footer_h
+        if self._action_names:
+            actions_w = (
+                len(self._action_names) * (CARD_ACTION_SIZE + self.padding)
+                + self.padding
+                + 2 * bw
+            )
+            if _width < actions_w or remaining_h < 2:
+                raise ValueError(
+                    f"Card size {tuple(size)} is too small for its "
+                    f"{len(self._action_names)} actions."
+                )
+        remaining_h = max(remaining_h, 2)
 
         title_h = max(int(remaining_h * 0.25), 1)
         body_h = max(remaining_h - title_h - self.padding, 1)

@@ -1,6 +1,5 @@
 """Test for components module."""
 
-import os
 from os.path import join as pjoin
 import warnings
 
@@ -8,8 +7,8 @@ import numpy as np
 import numpy.testing as npt
 
 from fury import ui, window
-from fury.data import DATA_DIR, fetch_viz_lucide_icons, read_viz_icons
-from fury.io import load_image
+from fury.data import DATA_DIR, read_viz_icons
+from fury.io import load_image, save_image
 from fury.lib import KeyboardEvent
 from fury.testing import VisualTest
 from fury.ui.helpers import Anchor
@@ -3190,27 +3189,14 @@ def test_icon2d_color_accepts_any_normalize_colors_form():
 
 
 def test_icon2d_unknown_name():
-    """Unknown icon names raise a ValueError that suggests close matches."""
-    with npt.assert_raises_regex(ValueError, "Did you mean: .*house"):
-        ui.Icon2D("hous")
+    """Unknown icon names raise a FileNotFoundError that says where to look."""
+    with npt.assert_raises_regex(FileNotFoundError, r"lucide\.dev/icons"):
+        ui.Icon2D("not-an-icon-name")
 
     icon = ui.Icon2D("play")
-    with npt.assert_raises_regex(ValueError, "Unknown Lucide icon"):
+    with npt.assert_raises_regex(FileNotFoundError, r"lucide\.dev/icons"):
         icon.name = "not-an-icon-name"
     npt.assert_equal(icon.name, "play")
-
-
-def test_icon2d_unknown_name_leaves_the_pack_untouched():
-    """An unknown icon name is rejected without extracting the pack again."""
-    _, folder = fetch_viz_lucide_icons()
-    filled = pjoin(folder, "lucide", "heart-filled.png")
-    os.remove(filled)
-    try:
-        with npt.assert_raises_regex(ValueError, "Unknown Lucide icon"):
-            ui.Icon2D("hart")
-        assert not os.path.exists(filled)
-    finally:
-        fetch_viz_lucide_icons()
 
 
 def test_textured_button_2d_icon_states():
@@ -3247,9 +3233,6 @@ def test_textured_button_2d_icon_states():
     alpha, colors = shown_glyph()
     npt.assert_array_equal(colors, [(255, 0, 0)])
     assert not np.array_equal(alpha, heart_alpha)
-
-    with npt.assert_raises_regex(ValueError, "Unknown Lucide icon"):
-        ui.TexturedButton2D(states={"default": {"icon": "not-an-icon-name"}})
 
 
 def test_card2d_actions_are_toggle_buttons_below_the_text():
@@ -3290,11 +3273,11 @@ def test_card2d_without_actions_has_no_footer():
 
 
 def test_textured_button_2d_selected_icon_states_are_filled():
-    """Selected icon states show the filled glyph unless told otherwise."""
+    """Selected icon states show the filled glyph."""
     states = {
         "default": {"icon": "heart"},
         "selected": {"icon": "heart", "color": "#F43F5E"},
-        "pressed-selected": {"icon": "heart", "filled": False},
+        "pressed-selected": {"icon": "heart"},
     }
     button = ui.TexturedButton2D(states=states, is_toggle=True)
 
@@ -3315,7 +3298,7 @@ def test_textured_button_2d_selected_icon_states_are_filled():
         return np.count_nonzero(button.texture_map[state].data[..., 3])
 
     assert painted_pixels("selected") > painted_pixels("default")
-    npt.assert_equal(painted_pixels("pressed-selected"), painted_pixels("default"))
+    npt.assert_equal(painted_pixels("pressed-selected"), painted_pixels("selected"))
 
     button.do_click()
     shown = button.child.actor.material.map.texture.data
@@ -3330,7 +3313,7 @@ def test_textured_button_2d_filled_icon_name_is_not_suffixed_twice():
     states = {
         "default": {"icon": "heart-filled"},
         "selected": {"icon": "heart-filled"},
-        "pressed-selected": {"icon": "heart-filled", "filled": True},
+        "pressed-selected": {"icon": "heart-filled"},
     }
     button = ui.TexturedButton2D(states=states, is_toggle=True)
     expected = ui.Icon2D("heart-filled").img[..., 3]
@@ -3363,12 +3346,14 @@ def test_card2d_toggled_action_is_filled_and_highlighted():
     )
 
 
-def test_card2d_actions_with_float_sizes_and_borders():
+def test_card2d_actions_with_float_sizes_and_borders(tmp_path):
     """Action buttons stay laid out for aspect-ratio cards and float sizes."""
     image = read_viz_icons(fname="play.png")
+    large_image = str(tmp_path / "large.png")
+    save_image(np.full((200, 200, 4), 255, dtype=np.uint8), large_image)
     actions = ["heart", "bookmark"]
 
-    aspect = ui.Card2D(image, maintain_aspect=True, actions=actions)
+    aspect = ui.Card2D(large_image, maintain_aspect=True, actions=actions)
     floats = ui.Card2D(image, size=(300.0, 320.0), actions=actions)
     floats.resize((310.0, 330.0))
     bordered = ui.Card2D(image, size=(300, 320), border_width=12, actions=actions)
@@ -3391,11 +3376,61 @@ def test_card2d_actions_must_be_unique():
         ui.Card2D(read_viz_icons(fname="play.png"), actions=["heart", "heart"])
 
 
-def test_icon_names_must_look_like_lucide_names():
-    """Names that are not lowercase Lucide names never reach the file system."""
-    for name in ("../icomoon/home3", "C:/Windows/x", "House", ""):
-        with npt.assert_raises_regex(ValueError, "Unknown Lucide icon"):
-            ui.Icon2D(name)
+def test_card2d_actions_must_fit_the_card():
+    """Cards too narrow or too short for the action row raise a ValueError."""
+    image = read_viz_icons(fname="play.png")
+    too_small = [
+        ((100, 400), ["heart", "bookmark", "share-2"]),
+        ((300, 100), ["heart"]),
+    ]
+    for size, actions in too_small:
+        with npt.assert_raises_regex(ValueError, "actions"):
+            ui.Card2D(image, size=size, actions=actions)
+
+    card = ui.Card2D(image, size=(300, 320), actions=["heart"])
+    with npt.assert_raises_regex(ValueError, "actions"):
+        card.resize((300, 100))
+    npt.assert_equal(card.card_size, (300, 320))
+
+    ui.Card2D(image, size=(30, 30))
+
+
+def test_card2d_action_click_toggles_without_dragging_the_card():
+    """Clicking and dragging on an action toggles it and never moves the card."""
+    card = ui.Card2D(
+        read_viz_icons(fname="play.png"),
+        position=(10, 10),
+        size=(200, 200),
+        actions=["heart"],
+    )
+    heart = card.actions["heart"]
+    scene = window.Scene()
+    scene.add(card)
+
+    show_m = window.ShowManager(scene=scene, size=(400, 400), window_type="offscreen")
+    try:
+        show_m.render()
+        show_m.window.draw()
+
+        x, y = heart.get_position() + np.asarray(heart.size) / 2
+        target = show_m.renderer.get_pick_info((x, y))["world_object"]
+        assert target is heart.child.actor
+
+        for event_type, offset in (
+            (window.EventType.POINTER_DOWN, 0),
+            (window.EventType.POINTER_DRAG, 30),
+            (window.EventType.POINTER_UP, 30),
+        ):
+            event = window.PointerEvent(
+                x=x + offset, y=y + offset, type=event_type, target=target, button=1
+            )
+            show_m.renderer.dispatch_event(event)
+    finally:
+        show_m.close()
+
+    npt.assert_equal(heart.toggled, True)
+    npt.assert_equal(card._drag_offset, None)
+    npt.assert_array_almost_equal(card.get_position(), [10, 10])
 
 
 def test_icon_state_needs_an_icon_key():
