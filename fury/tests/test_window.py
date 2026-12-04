@@ -304,6 +304,83 @@ def test_show_axes_gizmo_defaults_to_noop_click_callback_when_invalid():
     )
 
 
+def test_set_camera_from_axis_custom_view_up_without_flip(sample_actor):
+    """A given up is used, and without flip a repeated snap keeps the same side."""
+    bbox = np.array([0, 0, 800.0, 800.0], dtype=np.float32)
+    screen = create_screen(Renderer(OffscreenCanvas()), rect=bbox)
+    screen.scene.add(sample_actor)
+
+    for _ in range(2):
+        set_camera_from_axis(
+            screen, (1.0, 0.0, 0.0), view_up=(0.0, 0.0, 1.0), flip_on_repeat=False
+        )
+        np.testing.assert_allclose(screen.camera.world.forward, (-1, 0, 0), atol=1e-5)
+        np.testing.assert_allclose(screen.camera.world.up, (0, 0, 1), atol=1e-5)
+
+
+def test_show_axes_gizmo_returns_gizmo_with_endpoints():
+    """The gizmo is returned and maps every label to its clickable disk."""
+    bbox = [[0, 0, 800.0, 800.0]]
+    show_m = ShowManager(window_type="offscreen", screen_config=bbox)
+
+    gizmo = show_m.show_axes_gizmo()
+
+    assert gizmo is show_m._axes_helper_anchor
+    assert list(gizmo.endpoints) == ["-X", "+X", "-Y", "+Y", "-Z", "+Z"]
+    for disk in gizmo.endpoints.values():
+        assert disk.parent is show_m._axes_helper
+
+
+@pytest.mark.parametrize(
+    "label, forward, up",
+    [
+        ("L", (1, 0, 0), (0, 0, 1)),
+        ("R", (-1, 0, 0), (0, 0, 1)),
+        ("P", (0, 1, 0), (0, 0, 1)),
+        ("A", (0, -1, 0), (0, 0, 1)),
+        ("S", (0, 0, -1), (0, 1, 0)),
+        ("I", (0, 0, 1), (0, 1, 0)),
+    ],
+)
+def test_show_axes_gizmo_anatomical_view_ups(label, forward, up):
+    """Per-axis ups give anatomical views: superior up, anterior up for S and I."""
+    bbox = [[0, 0, 800.0, 800.0]]
+    show_m = ShowManager(window_type="offscreen", screen_config=bbox)
+    show_m.scene.add(
+        actor.sphere(np.array([[2.0, 5.0, -3.0]]), colors=np.array([[1, 0, 0]]))
+    )
+    gizmo = show_m.show_axes_gizmo(
+        labels=["L", "R", "P", "A", "S", "I"],
+        view_ups=[(0, 0, 1)] * 4 + [(0, 1, 0)] * 2,
+        flip_on_repeat=False,
+    )
+    camera = show_m.screens[0].camera
+
+    for _ in range(2):
+        show_m.renderer.dispatch_event(
+            PointerEvent(x=-1, y=-1, type="pointer_down", target=gizmo.endpoints[label])
+        )
+        np.testing.assert_allclose(camera.world.forward, forward, atol=1e-5)
+        np.testing.assert_allclose(camera.world.up, up, atol=1e-5)
+
+
+@pytest.mark.parametrize(
+    "view_ups, message",
+    [
+        ([(0, 1, 0)] * 5, "needs 6 entries"),
+        ([(0, 0, 0)] + [(0, 1, 0)] * 5, "non-zero"),
+        ([(1, 0, 0)] + [(0, 1, 0)] * 5, "parallel"),
+    ],
+)
+def test_show_axes_gizmo_rejects_invalid_view_ups(view_ups, message):
+    """view_ups needs one non-zero up per axis that is not along that axis."""
+    bbox = [[0, 0, 800.0, 800.0]]
+    show_m = ShowManager(window_type="offscreen", screen_config=bbox)
+
+    with pytest.raises(ValueError, match=message):
+        show_m.show_axes_gizmo(view_ups=view_ups)
+
+
 def test_scene_clear(sample_actor, sample_ui_actor):
     """
     Test clearing the scene.
