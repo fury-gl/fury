@@ -33,6 +33,13 @@ NEW_ICONS_DATA_URL = (
     "https://raw.githubusercontent.com/fury-gl/fury-data/master/icons/new_icons/"
 )
 
+LUCIDE_ICONS_VERSION = "1.70.0"
+
+LUCIDE_ICONS_DATA_URL = (
+    "https://github.com/fury-gl/fury-data/releases/download/"
+    f"icons-lucide-{LUCIDE_ICONS_VERSION}/"
+)
+
 CUBEMAP_DATA_URL = (
     "https://raw.githubusercontent.com/fury-gl/fury-data/master/cubemaps/"
 )
@@ -508,6 +515,18 @@ fetch_viz_icons = _make_fetcher(
     unzip=True,
 )
 
+fetch_viz_lucide_icons = _make_fetcher(
+    "fetch_viz_lucide_icons",
+    pjoin(fury_home, "icons"),
+    LUCIDE_ICONS_DATA_URL,
+    ["lucide.tar.gz"],
+    ["lucide.tar.gz"],
+    sha_list=["73B4CC970F8B62AF9D8CC1E90E00A45A103F9086FF8C56DA2CB55800BF47C09E"],
+    data_size="4225KB",
+    doc="Download the Lucide icon pack used by FURY UI elements",
+    unzip=True,
+)
+
 fetch_viz_new_icons = _make_fetcher(
     "fetch_viz_new_icons",
     pjoin(fury_home, "icons", "new_icons"),
@@ -761,30 +780,53 @@ def read_viz_cubemap(name, *, suffix_type=1, ext=".jpg"):
 
 
 @warn_on_args_to_kwargs()
-def read_viz_icons(*, style="icomoon", fname="infinity.png"):
+def read_viz_icons(*, style="lucide", fname="infinity.png"):
     """
     Read specific icon from specific style.
 
     Parameters
     ----------
     style : str
-        Current icon style. Default is icomoon.
+        Current icon style: ``"lucide"``, ``"icomoon"`` or ``"new_icons"``.
     fname : str
         Filename of icon. This should be found in folder HOME/.fury/style/.
-        Default is infinity.png.
 
     Returns
     -------
     path : str
         Complete path of icon.
+
+    Raises
+    ------
+    FileNotFoundError
+        If ``style`` is ``"lucide"`` and the pack has no file called ``fname``.
+        The other styles return the path without checking it.
+
+    Notes
+    -----
+    The Lucide pack is downloaded on first use. Its archive stays in
+    ``HOME/.fury/icons``, so ``fetch_viz_lucide_icons`` extracts it again
+    without downloading.
     """
-    if not os.path.isdir(pjoin(fury_home, "icons", style)):
-        if style == "icomoon":
+    folder = pjoin(fury_home, "icons", style)
+    if not os.path.isdir(folder):
+        if style == "lucide":
+            fetch_viz_lucide_icons()
+        elif style == "icomoon":
             fetch_viz_icons()
         elif style == "new_icons":
             fetch_viz_new_icons()
-    folder = pjoin(fury_home, "icons", style)
-    return pjoin(folder, fname)
+    path = pjoin(folder, fname)
+    if style == "lucide" and not os.path.isfile(path):
+        raise FileNotFoundError(
+            f"{fname!r} is not in the Lucide icon pack. Browse the icon names at "
+            "https://lucide.dev/icons. FURY 0.12.x icon names changed, see the "
+            "migration guide at "
+            "https://fury.gl/latest/migration_guide_v2.0.html. If the icon is on "
+            f"Lucide, the pack in {folder} may be incomplete: call "
+            "fury.data.fetch_viz_lucide_icons() to extract it again."
+        )
+    return path
 
 
 def read_viz_models(fname):

@@ -1917,7 +1917,7 @@ class ImageContainer2D(Rectangle2D):
             alpha = np.ones((*img_float.shape[:2], 1), dtype=np.float32)
             img_float = np.concatenate([img_float, alpha], axis=-1)
 
-        self.actor.material.map = Texture(img_float, dim=2)
+        self.actor.material.map = Texture(img_float, dim=2, generate_mipmaps=True)
         self.actor.material.needs_update = True
 
         self.resize(self.size)
