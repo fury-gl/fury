@@ -31,7 +31,6 @@ from fury.ui import Rectangle2D, UIContext
 from fury.window import (
     Scene,
     ShowManager,
-    _get_scene_center,
     _reference_up_for_axis,
     analyze_snapshot,
     calculate_screen_sizes,
@@ -194,28 +193,6 @@ def test_scene_set_skybox():
     assert scene._bg_actor is not None
 
 
-def test_get_scene_center_uses_bounding_box():
-    """Ensure bounding box midpoint is used when available."""
-    bbox = np.array([0, 0, 800.0, 800.0], dtype=np.float32)
-    renderer = Renderer(OffscreenCanvas())
-    screen = create_screen(renderer, rect=bbox)
-    center = _get_scene_center(screen.camera, screen.scene)
-    # Empty scene use cam.forward as center.
-    np.testing.assert_array_equal(center, [0, 0, -1])
-
-
-def test_get_scene_center_defaults_to_camera_direction():
-    """
-    Fallback should use camera position and forward vector when bbox is
-    missing.
-    """
-    renderer = Renderer(OffscreenCanvas())
-    screen = create_screen(renderer)
-    expected = screen.camera.world.position + screen.camera.world.forward
-    center = _get_scene_center(screen.camera, screen.scene)
-    np.testing.assert_array_equal(center, expected)
-
-
 @pytest.mark.parametrize(
     "axis, expected",
     [
@@ -250,6 +227,19 @@ def test_set_camera_from_axis_updates_camera_and_controller_target():
     np.testing.assert_array_equal(
         screen.camera.world.reference_up, np.array([0.0, 1.0, 0.0], dtype=np.float32)
     )
+    np.testing.assert_allclose(screen.camera.world.forward, (-1, 0, 0), atol=1e-5)
+
+
+def test_set_camera_from_axis_same_axis_twice_flips_view(sample_actor):
+    """Snapping to the axis the camera already looks from views the opposite side."""
+    bbox = np.array([0, 0, 800.0, 800.0], dtype=np.float32)
+    screen = create_screen(Renderer(OffscreenCanvas()), rect=bbox)
+    screen.scene.add(sample_actor)
+
+    set_camera_from_axis(screen, (1.0, 0.0, 0.0))
+    np.testing.assert_allclose(screen.camera.world.forward, (-1, 0, 0), atol=1e-5)
+    set_camera_from_axis(screen, (1.0, 0.0, 0.0))
+    np.testing.assert_allclose(screen.camera.world.forward, (1, 0, 0), atol=1e-5)
 
 
 def test_show_axes_gizmo_click_callback_invoked_with_axis_direction():

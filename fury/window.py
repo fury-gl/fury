@@ -488,40 +488,16 @@ def update_camera(camera, *, size=None, target=None, view_dir=None, view_up=None
         not isinstance(target, GfxScene) and target is not None  # type: ignore [misc]
     )
 
-    if has_object and target.get_world_bounding_sphere() is not None:
-        camera.show_object(target, view_dir=view_dir, up=view_up)
+    bounding_sphere = target.get_world_bounding_sphere() if has_object else None
+
+    if bounding_sphere is not None:
+        camera.show_object(bounding_sphere, view_dir=view_dir, up=view_up)
     else:
         if size is not None:
             camera.width = size[0]
             camera.height = size[1]
         if view_up is not None:
             camera.world.reference_up = view_up
-
-
-def _get_scene_center(camera, scene):
-    """
-    Center of scene using the bounding box.
-
-    Parameters
-    ----------
-    camera : Camera
-        The camera object looking at the scene.
-    scene : Scene
-        Scene used for calculating the center.
-        If the scene is empty, the center is calculated based on the camera position and
-        forward direction.
-
-    Returns
-    -------
-    ndarray
-        The center of the scene as a 3D numpy array.
-    """
-    bbox = scene.main_scene.get_world_bounding_box()
-    if bbox is not None and np.isfinite(bbox).all():
-        return np.asarray(0.5 * (bbox[0] + bbox[1]), dtype=np.float32)
-
-    camera_pos = np.asarray(camera.world.position, dtype=np.float32)
-    return camera_pos + np.asarray(camera.world.forward, dtype=np.float32)
 
 
 def _reference_up_for_axis(axis_dir):
@@ -552,8 +528,8 @@ def set_camera_from_axis(screen, axis_direction):
     """
     Set camera based on the axis direction proposed.
 
-    This method will preserves the distance it actually had from the center of the
-    scene. It will only move the camera to the new angle based on the direction.
+    The camera looks at the scene from the given direction and frames it. An empty
+    scene has nothing to frame, so the camera is only turned to face that direction.
 
     Parameters
     ----------
@@ -563,32 +539,25 @@ def set_camera_from_axis(screen, axis_direction):
         The axis direction to set the camera to from the center of the scene.
     """
     camera = screen.camera
-    target = _get_scene_center(camera, screen.scene)
     axis_direction = np.array(axis_direction, dtype=np.float32, copy=True)
     axis_direction /= np.linalg.norm(axis_direction)
 
-    camera_pos = np.asarray(camera.world.position, dtype=np.float32)
-    camera_forward = np.asarray(camera.world.forward, dtype=np.float32)
-    distance = float(np.abs(np.dot(target - camera_pos, camera_forward)))
-    if not np.isfinite(distance) or distance < 1e-6:
-        distance = float(max(getattr(camera, "depth", 1.0), 1.0))
+    if float(np.dot(-camera.world.forward, axis_direction)) > 0.995:
+        axis_direction *= -1.0
 
-    current_view_axis = camera_pos - target
-    current_view_axis_norm = float(np.linalg.norm(current_view_axis))
-
-    if current_view_axis_norm > 1e-6:
-        current_view_axis /= current_view_axis_norm
-        if float(np.dot(current_view_axis, axis_direction)) > 0.995:
-            axis_direction *= -1.0
-
-    new_pos = target + axis_direction * distance
     view_up = _reference_up_for_axis(axis_direction)
-    camera.world.reference_up = view_up
-    camera.world.position = new_pos
-    camera.look_at(target)
+
     update_camera(
-        camera, target=screen.scene, view_dir=-axis_direction, view_up=view_up
+        camera,
+        target=screen.scene,
+        view_dir=-axis_direction,
+        view_up=view_up,
     )
+
+    if not np.allclose(camera.world.forward, -axis_direction, atol=1e-5):
+        target = camera.world.position + camera.world.forward
+        camera.world.position = target + axis_direction
+        camera.look_at(target)
 
 
 def update_viewports(screens, screen_bbs):
