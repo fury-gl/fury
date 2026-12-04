@@ -582,10 +582,13 @@ def set_camera_from_axis(screen, axis_direction):
             axis_direction *= -1.0
 
     new_pos = target + axis_direction * distance
-    camera.world.reference_up = _reference_up_for_axis(axis_direction)
+    view_up = _reference_up_for_axis(axis_direction)
+    camera.world.reference_up = view_up
     camera.world.position = new_pos
     camera.look_at(target)
-    update_camera(camera, target=screen.scene)
+    update_camera(
+        camera, target=screen.scene, view_dir=-axis_direction, view_up=view_up
+    )
 
 
 def update_viewports(screens, screen_bbs):
