@@ -2,6 +2,7 @@ import logging
 import os
 from unittest.mock import patch
 
+import glfw
 import numpy as np
 import pytest
 
@@ -13,6 +14,7 @@ from fury.lib import (
     DirectionalLight,
     EventType,
     GfxGroup,
+    GlfwCanvas,
     OffscreenCanvas,
     OrbitController,
     PerspectiveCamera,
@@ -1343,3 +1345,332 @@ def test_skybox_actually_lights_a_metal():
 
     assert unlit < 10
     assert lit > 200
+
+
+def _pointer(show_m, event_type, x, y, *, pressed, target=None):
+    """
+    Dispatch a left-button pointer event to the renderer.
+
+    Parameters
+    ----------
+    show_m : ShowManager
+        Manager whose renderer receives the event.
+    event_type : str
+        Pointer event type, e.g. ``"pointer_down"``.
+    x, y : float
+        Logical pixel position, origin top-left.
+    pressed : bool
+        True if the left button is held during the event.
+    target : object, optional
+        Event target.
+    """
+    show_m.renderer.dispatch_event(
+        PointerEvent(
+            x=x,
+            y=y,
+            type=event_type,
+            button=1,
+            buttons=(1,) if pressed else (),
+            target=target,
+        )
+    )
+
+
+def _drag(show_m, pixels):
+    """
+    Press at the first pixel, move through the rest and release at the last.
+
+    Parameters
+    ----------
+    show_m : ShowManager
+        Manager whose renderer receives the events.
+    pixels : sequence of (float, float)
+        Logical pixel positions, origin top-left.
+    """
+    _pointer(show_m, "pointer_down", *pixels[0], pressed=True)
+    for x, y in pixels[1:]:
+        _pointer(show_m, "pointer_move", x, y, pressed=True)
+    _pointer(show_m, "pointer_up", *pixels[-1], pressed=False)
+
+
+def _strokes(show_m, screen=0):
+    """
+    List the line actors in a screen's scene.
+
+    Parameters
+    ----------
+    show_m : ShowManager
+        Manager owning the screen.
+    screen : int, optional
+        Screen index.
+
+    Returns
+    -------
+    list of Line
+        Line actors found in the main scene.
+    """
+    main_scene = show_m.screens[screen].scene.main_scene
+    return list(main_scene.iter(lambda obj: isinstance(obj, actor.Line)))
+
+
+def _sphere_manager(**kwargs):
+    """
+    Build an offscreen manager looking at a sphere centered on the origin.
+
+    Parameters
+    ----------
+    **kwargs : dict
+        Extra ``ShowManager`` arguments.
+
+    Returns
+    -------
+    ShowManager
+        Manager with a drawn 200x100 window.
+    """
+    scene = Scene()
+    scene.add(sphere(np.zeros((1, 3)), material="basic", impostor=False))
+    show_m = ShowManager(
+        scene=scene, size=(200, 100), window_type="offscreen", pixel_ratio=1, **kwargs
+    )
+    show_m.render()
+    show_m.window.draw()
+    return show_m
+
+
+def _project_to_pixels(show_m, points, screen=0):
+    """
+    Project world points to logical window pixels, origin top-left.
+
+    Parameters
+    ----------
+    show_m : ShowManager
+        Manager owning the screen.
+    points : ndarray, shape (N, 3)
+        World positions.
+    screen : int, optional
+        Screen index.
+
+    Returns
+    -------
+    ndarray, shape (N, 2)
+        Pixel positions.
+    """
+    scr = show_m.screens[screen]
+    x0, y0, width, height = scr.viewport.rect
+    view = np.linalg.inv(scr.camera.world.matrix)
+    homogeneous = np.c_[points, np.ones(len(points))]
+    clip = homogeneous @ (scr.camera.projection_matrix @ view).T
+    ndc = clip[:, :2] / clip[:, 3:4]
+    return np.c_[
+        x0 + (ndc[:, 0] + 1) / 2 * width,
+        y0 + (1 - ndc[:, 1]) / 2 * height,
+    ]
+
+
+def test_drawing_toggle_and_camera_controller():
+    """Drawing is off by default and owns the camera controller while on."""
+    show_m = _sphere_manager()
+    controller = show_m.screens[0].controller
+    assert show_m.drawing_enabled is False
+    assert controller.enabled
+
+    show_m.enable_drawing()
+    assert show_m.drawing_enabled is True
+    assert not controller.enabled
+
+    _drag(show_m, [(20, 20), (60, 40), (90, 30)])
+    assert not controller.enabled
+
+    show_m.disable_drawing()
+    assert show_m.drawing_enabled is False
+    assert controller.enabled
+
+
+def test_drawing_stroke_follows_pointer_on_camera_facing_plane():
+    """A drag becomes one LineActor on the plane through the scene center."""
+    show_m = _sphere_manager()
+    camera = show_m.screens[0].camera
+    show_m.enable_drawing(color=(0, 1, 0), thickness=5)
+    pixels = np.array([[20.0, 20.0], [60, 40], [90, 30], [150, 80]])
+
+    _drag(show_m, pixels)
+
+    (stroke,) = _strokes(show_m)
+    points = np.asarray(stroke.geometry.positions.data, dtype=float)
+    np.testing.assert_allclose(
+        _project_to_pixels(show_m, points)[[0, -1]], pixels[[0, -1]], atol=1e-2
+    )
+    depth = (points - camera.world.position) @ camera.world.forward
+    expected_depth = (0.0 - np.asarray(camera.world.position)) @ camera.world.forward
+    np.testing.assert_allclose(depth, expected_depth, rtol=1e-4)
+    np.testing.assert_allclose(stroke.material.color.rgb, (0, 1, 0), atol=1e-6)
+    assert stroke.material.thickness == 5
+
+
+def test_drawing_strokes_keep_depth_after_camera_orbit():
+    """Earlier strokes do not move the plane later strokes are drawn on."""
+    show_m = _sphere_manager()
+    screen = show_m.screens[0]
+    show_m.enable_drawing()
+    _drag(show_m, [(10, 10), (190, 90)])
+
+    screen.camera.show_object(screen.scene.main_scene, view_dir=(1, 1, -1))
+    _drag(show_m, [(10, 90), (190, 10)])
+
+    camera = screen.camera
+    expected_depth = (0.0 - np.asarray(camera.world.position)) @ camera.world.forward
+    points = np.asarray(_strokes(show_m)[-1].geometry.positions.data, dtype=float)
+    depth = (points - camera.world.position) @ camera.world.forward
+    np.testing.assert_allclose(depth, expected_depth, rtol=1e-4)
+    assert len(_strokes(show_m)) == 2
+
+
+def test_drawing_disabled_ignores_pointer_but_keeps_strokes():
+    """No stroke is created while disabled; earlier strokes remain."""
+    show_m = _sphere_manager()
+    _drag(show_m, [(20, 20), (60, 40)])
+    assert _strokes(show_m) == []
+
+    show_m.enable_drawing()
+    _drag(show_m, [(20, 20), (60, 40)])
+    show_m.disable_drawing()
+    _drag(show_m, [(30, 30), (80, 60)])
+
+    assert len(_strokes(show_m)) == 1
+
+
+def test_drawing_click_without_move_draws_nothing():
+    """A press and release at one pixel leaves no stroke behind."""
+    show_m = _sphere_manager()
+    show_m.enable_drawing()
+
+    _drag(show_m, [(50, 50)])
+
+    assert _strokes(show_m) == []
+
+
+def test_clear_drawing_removes_strokes():
+    """clear_drawing removes every stroke and drawing stays enabled."""
+    show_m = _sphere_manager()
+    show_m.enable_drawing()
+    _drag(show_m, [(20, 20), (60, 40)])
+    _drag(show_m, [(30, 60), (80, 10)])
+    assert len(_strokes(show_m)) == 2
+
+    show_m.clear_drawing()
+
+    assert _strokes(show_m) == []
+    assert show_m.drawing_enabled
+    _drag(show_m, [(20, 20), (60, 40)])
+    assert len(_strokes(show_m)) == 1
+
+
+def test_drawing_stroke_goes_to_screen_under_pointer():
+    """The stroke lands in the scene of the screen where the press happened."""
+    show_m = ShowManager(screen_config=[2], window_type="offscreen")
+    show_m.enable_drawing()
+    x, y, width, height = show_m.screens[1].viewport.rect
+
+    _drag(
+        show_m,
+        [(x + 0.2 * width, y + 0.2 * height), (x + 0.8 * width, y + 0.7 * height)],
+    )
+
+    assert len(_strokes(show_m, screen=1)) == 1
+    assert _strokes(show_m, screen=0) == []
+
+
+def test_drawing_ignores_press_on_hot_ui():
+    """A press over a UI element drives the element and draws nothing."""
+    show_m = _sphere_manager()
+    rectangle = Rectangle2D(size=(50, 50), position=(0, 0))
+    show_m.screens[0].scene.add(rectangle)
+    show_m.enable_drawing()
+    try:
+        _pointer(show_m, "pointer_enter", 10, 90, pressed=False, target=rectangle.actor)
+        _drag(show_m, [(10, 90), (30, 80)])
+    finally:
+        UIContext.hot_ui = None
+
+    assert _strokes(show_m) == []
+
+
+def test_drawing_pencil_icon_follows_pointer_while_enabled():
+    """A pencil is drawn with its tip at the pointer, only while drawing."""
+    show_m = ShowManager(
+        scene=Scene(), size=(200, 100), window_type="offscreen", pixel_ratio=1
+    )
+
+    def render():
+        show_m.render()
+        show_m.window.draw()
+        return show_m.snapshot(fname=None)[..., :3].astype(int)
+
+    baseline = render()
+    _pointer(show_m, "pointer_move", 150, 60, pressed=False)
+    assert (render() == baseline).all()
+
+    show_m.enable_drawing()
+    _pointer(show_m, "pointer_move", 150, 60, pressed=False)
+    rows, cols = np.nonzero((render() != baseline).any(axis=-1))
+    assert rows.size > 0
+    assert 148 <= cols.min() and cols.max() <= 150 + 30
+    assert 60 - 30 <= rows.min() and rows.max() <= 62
+
+    show_m.disable_drawing()
+    assert (render() == baseline).all()
+
+
+def test_drawing_stroke_is_visible_over_scene_objects():
+    """A stroke through the sphere is drawn over it, not hidden behind it."""
+    show_m = _sphere_manager()
+    show_m.enable_drawing(color=(1, 0, 0), thickness=8)
+    _drag(show_m, [(10, 50), (100, 50), (190, 50)])
+
+    show_m.render()
+    show_m.window.draw()
+    image = show_m.snapshot(fname=None)
+
+    assert tuple(image[50, 100, :3]) == (255, 0, 0)
+
+
+def test_drawing_hides_the_os_pointer_of_a_glfw_window():
+    """The OS pointer is hidden while the pencil shows and restored after."""
+    show_m = ShowManager(size=(200, 100))
+    try:
+        if not isinstance(show_m.window, GlfwCanvas):
+            pytest.skip("Needs a GLFW window")
+
+        def pointer_mode():
+            return glfw.get_input_mode(show_m.window._window, glfw.CURSOR)
+
+        assert pointer_mode() == glfw.CURSOR_NORMAL
+
+        show_m.enable_drawing()
+        _pointer(show_m, "pointer_move", 100, 50, pressed=False)
+        assert pointer_mode() == glfw.CURSOR_HIDDEN
+
+        show_m.disable_drawing()
+        assert pointer_mode() == glfw.CURSOR_NORMAL
+    finally:
+        show_m.close()
+
+
+def test_drawing_pencil_color_applies_on_every_enable():
+    """The pencil takes the color of the latest enable_drawing call."""
+    show_m = ShowManager(
+        scene=Scene(), size=(200, 100), window_type="offscreen", pixel_ratio=1
+    )
+
+    def render():
+        show_m.render()
+        show_m.window.draw()
+        return show_m.snapshot(fname=None)[..., :3].astype(int)
+
+    baseline = render()
+    for pencil_color, channel in (("#00ff00", 1), ("#ff0000", 0)):
+        show_m.enable_drawing(pencil_color=pencil_color)
+        _pointer(show_m, "pointer_move", 150, 60, pressed=False)
+        image = render()
+        pencil = image[(image != baseline).any(axis=-1)]
+        assert pencil.mean(axis=0).argmax() == channel

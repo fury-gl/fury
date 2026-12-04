@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+from functools import cache
 from hashlib import sha256
 import json
 import os
@@ -31,6 +32,13 @@ ICOMOON_ICONS_DATA_URL = (
 
 NEW_ICONS_DATA_URL = (
     "https://raw.githubusercontent.com/fury-gl/fury-data/master/icons/new_icons/"
+)
+
+LUCIDE_ICONS_VERSION = "1.70.0"
+
+LUCIDE_ICONS_DATA_URL = (
+    "https://github.com/fury-gl/fury-data/releases/download/"
+    f"icons-lucide-{LUCIDE_ICONS_VERSION}/"
 )
 
 CUBEMAP_DATA_URL = (
@@ -508,6 +516,18 @@ fetch_viz_icons = _make_fetcher(
     unzip=True,
 )
 
+fetch_viz_lucide_icons = _make_fetcher(
+    "fetch_viz_lucide_icons",
+    pjoin(fury_home, "icons"),
+    LUCIDE_ICONS_DATA_URL,
+    ["lucide.tar.gz"],
+    ["lucide.tar.gz"],
+    sha_list=["73B4CC970F8B62AF9D8CC1E90E00A45A103F9086FF8C56DA2CB55800BF47C09E"],
+    data_size="4225KB",
+    doc="Download the Lucide icon pack used by FURY UI elements",
+    unzip=True,
+)
+
 fetch_viz_new_icons = _make_fetcher(
     "fetch_viz_new_icons",
     pjoin(fury_home, "icons", "new_icons"),
@@ -760,30 +780,55 @@ def read_viz_cubemap(name, *, suffix_type=1, ext=".jpg"):
     return [pjoin(folder, name + dir_conv + ext) for dir_conv in conv]
 
 
+@cache
+def _ensure_lucide_pack():
+    """
+    Extract the Lucide pack unless the installed one has the expected version.
+
+    The check runs once per process, so later calls skip reading
+    ``manifest.json``. ``_ensure_lucide_pack.cache_clear()`` repeats it.
+    """
+    manifest = pjoin(fury_home, "icons", "lucide", "manifest.json")
+    version = None
+    if os.path.isfile(manifest):
+        with open(manifest) as f:
+            version = json.load(f).get("version")
+    if version != LUCIDE_ICONS_VERSION:
+        fetch_viz_lucide_icons()
+
+
 @warn_on_args_to_kwargs()
-def read_viz_icons(*, style="icomoon", fname="infinity.png"):
+def read_viz_icons(*, style="lucide", fname="infinity.png"):
     """
     Read specific icon from specific style.
 
     Parameters
     ----------
     style : str
-        Current icon style. Default is icomoon.
+        Current icon style: ``"lucide"``, ``"icomoon"`` or ``"new_icons"``.
     fname : str
         Filename of icon. This should be found in folder HOME/.fury/style/.
-        Default is infinity.png.
 
     Returns
     -------
     path : str
         Complete path of icon.
+
+    Notes
+    -----
+    The first call for the Lucide pack extracts it when its ``manifest.json``
+    is missing or records another version than ``LUCIDE_ICONS_VERSION``. Later
+    calls in the same process do not check again, so an unknown ``fname``
+    returns a path that does not exist.
     """
-    if not os.path.isdir(pjoin(fury_home, "icons", style)):
+    folder = pjoin(fury_home, "icons", style)
+    if style == "lucide":
+        _ensure_lucide_pack()
+    elif not os.path.isdir(folder):
         if style == "icomoon":
             fetch_viz_icons()
         elif style == "new_icons":
             fetch_viz_new_icons()
-    folder = pjoin(fury_home, "icons", style)
     return pjoin(folder, fname)
 
 
