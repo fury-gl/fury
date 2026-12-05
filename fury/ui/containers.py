@@ -94,7 +94,6 @@ class Panel2D(UI):
         self.background = Rectangle2D(size=(1, 1))
 
         self.resize_targets = {}
-        self.resize_highlights = {}
         if self.resizable:
             self.resize_targets = {
                 "left": Rectangle2D(

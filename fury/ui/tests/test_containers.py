@@ -18,7 +18,6 @@ def test_panel2d_initialization_default():
     npt.assert_equal(panel.has_border, False)
     assert panel.resizable is False
     assert panel.resize_targets == {}
-    assert panel.resize_highlights == {}
     npt.assert_array_almost_equal(panel.color, [0.1, 0.1, 0.1])
     npt.assert_almost_equal(panel.opacity, 0.7)
     assert panel.background in panel._elements
@@ -118,7 +117,6 @@ def test_panel2d_resize_targets_hover_highlighting():
     sides = {"left", "right", "top", "bottom"}
 
     assert set(panel.resize_targets) == sides
-    assert panel.resize_highlights == {}
     edge_points = {
         "left": (45, 90),
         "right": (155, 90),
