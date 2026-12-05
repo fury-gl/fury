@@ -7,7 +7,7 @@ import numpy.testing as npt
 
 from fury import ui, window
 from fury.data import DATA_DIR
-from fury.testing import VisualTest
+from fury.testing import VisualTest, record_events
 
 
 def test_panel2d_initialization_default():
@@ -16,6 +16,8 @@ def test_panel2d_initialization_default():
 
     npt.assert_equal(panel.size, (100, 100))
     npt.assert_equal(panel.has_border, False)
+    assert panel.resizable is False
+    assert panel.resize_targets == {}
     npt.assert_array_almost_equal(panel.color, [0.1, 0.1, 0.1])
     npt.assert_almost_equal(panel.opacity, 0.7)
     assert panel.background in panel._elements
@@ -104,6 +106,156 @@ def test_panel2d_resize_and_border_sync():
     npt.assert_equal(panel.borders["right"].size, (5, 155))
     npt.assert_equal(panel.borders["top"].size, (305, 5))
     npt.assert_equal(panel.borders["bottom"].size, (305, 5))
+
+
+def test_panel2d_resize_targets_hover_highlighting():
+    """Test hover highlighting for each resize edge."""
+    scene = window.Scene()
+    panel = ui.Panel2D(size=(100, 80), position=(50, 50), resizable=True)
+    scene.add(panel)
+    show_m = window.ShowManager(scene=scene, size=(300, 240), window_type="offscreen")
+    sides = {"left", "right", "top", "bottom"}
+
+    assert set(panel.resize_targets) == sides
+    edge_points = {
+        "left": (45, 90),
+        "right": (155, 90),
+        "top": (100, 45),
+        "bottom": (100, 135),
+    }
+    away_point = (100, 90)
+    show_m.render()
+    show_m.window.draw()
+    record_events(show_m)
+    try:
+        for side, target in panel.resize_targets.items():
+            point = edge_points[side]
+            picked_target = show_m.renderer.get_pick_info(point)["world_object"]
+            assert picked_target is target.actor
+
+            show_m.renderer.dispatch_event(
+                window.PointerEvent(
+                    x=point[0],
+                    y=point[1],
+                    type=window.EventType.POINTER_MOVE,
+                    target=picked_target,
+                    root=show_m.renderer,
+                )
+            )
+            for name, resize_target in panel.resize_targets.items():
+                expected_opacity = (
+                    panel._resize_highlight_width / panel._resize_target_width
+                    if name == side
+                    else 0
+                )
+                npt.assert_almost_equal(resize_target.opacity, expected_opacity)
+
+            picked_away = show_m.renderer.get_pick_info(away_point)["world_object"]
+            assert picked_away is panel.background.actor
+            show_m.renderer.dispatch_event(
+                window.PointerEvent(
+                    x=away_point[0],
+                    y=away_point[1],
+                    type=window.EventType.POINTER_MOVE,
+                    target=picked_away,
+                    root=show_m.renderer,
+                )
+            )
+            assert all(
+                resize_target.opacity == 0
+                for resize_target in panel.resize_targets.values()
+            )
+    finally:
+        show_m.close()
+
+
+def test_panel2d_edge_resize_behavior():
+    """Test resizing each Panel2D edge and preserving the opposite edge."""
+    panel = ui.Panel2D(size=(100, 80), position=(40, 60), resizable=True)
+    cases = [
+        ("right", 20, 0, (120, 80), (40, 60)),
+        ("left", 20, 0, (80, 80), (60, 60)),
+        ("bottom", 0, 15, (100, 95), (40, 60)),
+        ("top", 0, 15, (100, 65), (40, 75)),
+    ]
+    for side, delta_x, delta_y, expected_size, expected_position in cases:
+        panel.set_position((40, 60))
+        panel.resize((100, 80))
+        panel.resize_targets[side].on_left_mouse_button_pressed(
+            window.PointerEvent(x=25, y=35, type=window.EventType.POINTER_DOWN)
+        )
+        panel.resize_targets[side].on_left_mouse_button_dragged(
+            window.PointerEvent(
+                x=25 + delta_x,
+                y=35 + delta_y,
+                type=window.EventType.POINTER_DRAG,
+            )
+        )
+
+        npt.assert_array_equal(panel.size, expected_size)
+        npt.assert_array_equal(panel.get_position(), expected_position)
+        if side == "left":
+            assert panel.get_position()[0] + panel.size[0] == 140
+        elif side == "top":
+            assert panel.get_position()[1] + panel.size[1] == 140
+
+        panel.resize_targets[side].on_left_mouse_button_released(
+            window.PointerEvent(x=25, y=35, type=window.EventType.POINTER_UP)
+        )
+        assert panel._resize_edge is None
+        assert panel._resize_start is None
+        assert panel._resize_start_size is None
+        assert panel._resize_start_position is None
+
+
+def test_panel2d_edge_resize_minimum_size():
+    """Test left and top edges clamp to one pixel with opposite edges fixed."""
+    panel = ui.Panel2D(size=(100, 80), position=(40, 60), resizable=True)
+    for side, delta, dimension, fixed_edge in [
+        ("left", (200, 0), 0, "right"),
+        ("top", (0, 200), 1, "bottom"),
+    ]:
+        panel.set_position((40, 60))
+        panel.resize((100, 80))
+        panel.resize_targets[side].on_left_mouse_button_pressed(
+            window.PointerEvent(x=25, y=35, type=window.EventType.POINTER_DOWN)
+        )
+        panel.resize_targets[side].on_left_mouse_button_dragged(
+            window.PointerEvent(
+                x=25 + delta[0],
+                y=35 + delta[1],
+                type=window.EventType.POINTER_DRAG,
+            )
+        )
+
+        assert panel.size[dimension] == 1
+        if fixed_edge == "right":
+            assert panel.get_position()[0] + panel.size[0] == 140
+        else:
+            assert panel.get_position()[1] + panel.size[1] == 140
+
+
+def test_panel2d_resize_target_geometry_with_and_without_border():
+    """Test resize target and highlight geometry for both border settings."""
+    for has_border, border_extent in ((False, 0), (True, 5)):
+        panel = ui.Panel2D(
+            size=(100, 80),
+            position=(20, 30),
+            has_border=has_border,
+            border_width=border_extent,
+            resizable=True,
+        )
+        panel.resize((140, 110))
+        expected = {
+            "left": ((10, 90), (10, 40)),
+            "right": ((10, 90), (160 + border_extent, 40)),
+            "top": ((120, 10), (30, 20)),
+            "bottom": ((120, 10), (30, 140 + border_extent)),
+        }
+        for side, (target_size, target_position) in expected.items():
+            target = panel.resize_targets[side]
+            npt.assert_array_equal(target.size, target_size)
+            npt.assert_array_equal(target.get_position(), target_position)
 
 
 def test_panel2d_add_remove_element():
