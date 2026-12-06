@@ -76,6 +76,43 @@ def test_timeline_updates_duration_for_later_child_keyframes():
     assert timeline.duration == 5
 
 
+def test_timeline_add_child_animations_as_batch():
+    parent = Animation()
+    timeline = Timeline(animations=parent, length=12)
+    children = [Animation(), Animation()]
+    children[0].set_position(0, [0, 0, 0])
+    children[0].set_position(3, [1, 1, 1])
+    children[1].set_position(0, [0, 0, 0])
+    children[1].set_position(5, [1, 1, 1])
+
+    parent.add_child_animation(children)
+
+    assert parent.child_animations == children
+    assert all(child.timeline is timeline for child in children)
+    assert [child.duration for child in children] == [3, 5]
+    assert parent.duration == 5
+    assert timeline.duration == 12
+
+
+def test_grandchild_added_after_parent_timeline_updates_duration():
+    root = Animation()
+    timeline = Timeline(animations=root)
+    mid = Animation()
+    root.add_child_animation(mid)
+
+    grandchild = Animation()
+    mid.add_child_animation(grandchild)
+    grandchild.set_position(0, [0, 0, 0])
+    grandchild.set_position(8, [1, 1, 1])
+
+    assert mid.timeline is timeline
+    assert grandchild.timeline is timeline
+    assert grandchild.duration == 8
+    assert mid.duration == 8
+    assert root.duration == 8
+    assert timeline.duration == 8
+
+
 def test_remove_animations_detaches_child_and_updates_timeline():
     parent = Animation()
     timeline = Timeline(animations=parent)
