@@ -381,6 +381,58 @@ def test_show_axes_gizmo_rejects_invalid_view_ups(view_ups, message):
         show_m.show_axes_gizmo(view_ups=view_ups)
 
 
+def test_show_axes_gizmo_flip_uses_opposite_axis_view_up():
+    """A repeated click flips to the opposite axis and takes that axis's up."""
+    bbox = [[0, 0, 800.0, 800.0]]
+    show_m = ShowManager(window_type="offscreen", screen_config=bbox)
+    show_m.scene.add(
+        actor.sphere(np.array([[2.0, 5.0, -3.0]]), colors=np.array([[1, 0, 0]]))
+    )
+    gizmo = show_m.show_axes_gizmo(
+        view_ups=[(0, 1, 0)] * 2 + [(1, 0, 0), (0, 0, 1)] + [(0, 1, 0)] * 2,
+    )
+    camera = show_m.screens[0].camera
+
+    def click(label):
+        show_m.renderer.dispatch_event(
+            PointerEvent(x=-1, y=-1, type="pointer_down", target=gizmo.endpoints[label])
+        )
+
+    click("+Y")
+    np.testing.assert_allclose(camera.world.forward, (0, -1, 0), atol=1e-5)
+    np.testing.assert_allclose(camera.world.up, (0, 0, 1), atol=1e-5)
+    click("+Y")
+    np.testing.assert_allclose(camera.world.forward, (0, 1, 0), atol=1e-5)
+    np.testing.assert_allclose(camera.world.up, (1, 0, 0), atol=1e-5)
+
+    click("+X")
+    click("-Y")
+    np.testing.assert_allclose(camera.world.forward, (0, 1, 0), atol=1e-5)
+    np.testing.assert_allclose(camera.world.up, (1, 0, 0), atol=1e-5)
+
+
+def test_show_axes_gizmo_invalid_view_ups_keeps_previous_gizmo():
+    """A rejected view_ups leaves the gizmo already shown untouched."""
+    bbox = [[0, 0, 800.0, 800.0]]
+    show_m = ShowManager(window_type="offscreen", screen_config=bbox)
+
+    def callback(_axis):
+        return None
+
+    gizmo = show_m.show_axes_gizmo(click_callback=callback)
+    helper = show_m._axes_helper
+
+    with pytest.raises(ValueError, match="parallel"):
+        show_m.show_axes_gizmo(
+            click_callback=print, view_ups=[(1, 0, 0)] + [(0, 1, 0)] * 5
+        )
+
+    assert show_m._axes_helper_anchor is gizmo
+    assert show_m._axes_helper is helper
+    assert show_m._axes_helper_click_callback is callback
+    assert gizmo in show_m.screens[0].scene.ui_scene.children
+
+
 def test_scene_clear(sample_actor, sample_ui_actor):
     """
     Test clearing the scene.

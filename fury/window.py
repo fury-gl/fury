@@ -524,12 +524,33 @@ def _reference_up_for_axis(axis_dir):
     return np.array([0.0, 1.0, 0.0], dtype=np.float32)
 
 
+def _is_viewing_from(camera, axis_direction):
+    """
+    Check whether the camera already looks at the scene from an axis direction.
+
+    Parameters
+    ----------
+    camera : Camera
+        The PyGfx camera to check.
+    axis_direction : ndarray
+        Unit vector of the axis direction.
+
+    Returns
+    -------
+    bool
+        True if the camera looks along the negative of *axis_direction*.
+    """
+    return float(np.dot(-camera.world.forward, axis_direction)) > 0.995
+
+
 def set_camera_from_axis(screen, axis_direction, *, view_up=None, flip_on_repeat=True):
     """
     Set camera based on the axis direction proposed.
 
     The camera looks at the scene from the given direction and frames it. An empty
-    scene has nothing to frame, so the camera is only turned to face that direction.
+    scene has nothing to frame, so the camera turns around the point one unit in
+    front of it and ends one unit from that point on the *axis_direction* side,
+    facing it.
 
     Parameters
     ----------
@@ -549,7 +570,7 @@ def set_camera_from_axis(screen, axis_direction, *, view_up=None, flip_on_repeat
     axis_direction = np.array(axis_direction, dtype=np.float32, copy=True)
     axis_direction /= np.linalg.norm(axis_direction)
 
-    if flip_on_repeat and float(np.dot(-camera.world.forward, axis_direction)) > 0.995:
+    if flip_on_repeat and _is_viewing_from(camera, axis_direction):
         axis_direction *= -1.0
 
     if view_up is None:
@@ -1491,14 +1512,7 @@ class ShowManager:
         if labels is None:
             labels = ["-X", "+X", "-Y", "+Y", "-Z", "+Z"]
 
-        if click_callback is not None and callable(click_callback):
-            self._axes_helper_click_callback = click_callback
-        else:
-            self._axes_helper_click_callback = lambda _axis_dir: None
-
         axes_helper_actors = create_axes_helper(labels=labels, thickness=thickness)
-        self._axes_helper = axes_helper_actors.get("group", {})
-        self._axes_helper_anchor = Group(name="Axes Helper Anchor")
         center_disk = axes_helper_actors.get("center_disk")
         axes_helper_disks = axes_helper_actors.get("disks", [])
         axes_helper_labels = axes_helper_actors.get("labels", [])
@@ -1533,6 +1547,14 @@ class ShowManager:
         else:
             view_ups = [None] * len(axis_vectors)
 
+        if click_callback is not None and callable(click_callback):
+            self._axes_helper_click_callback = click_callback
+        else:
+            self._axes_helper_click_callback = lambda _axis_dir: None
+
+        self._axes_helper = axes_helper_actors.get("group", {})
+        self._axes_helper_anchor = Group(name="Axes Helper Anchor")
+
         def _axes_pick_pointer_down(event):
             """
             Camera alignment callback for axes helper disk and label clicks.
@@ -1546,11 +1568,23 @@ class ShowManager:
             nonlocal camera_rotation, object_rotation
             axis_direction = np.asarray(event.target._axes_direction, dtype=np.float32)
             event.stop_propagation()
+            view_from = axis_direction
+            view_up = event.target._axes_view_up
+            if flip_on_repeat and _is_viewing_from(camera, axis_direction):
+                view_from = -axis_direction
+                view_up = next(
+                    (
+                        up
+                        for vector, up in zip(axis_vectors, view_ups, strict=False)
+                        if np.allclose(vector, view_from)
+                    ),
+                    None,
+                )
             set_camera_from_axis(
                 self.screens[screen],
-                axis_direction,
-                view_up=event.target._axes_view_up,
-                flip_on_repeat=flip_on_repeat,
+                view_from,
+                view_up=view_up,
+                flip_on_repeat=False,
             )
             camera_rotation = np.asarray([0, 0, 0, 1], dtype=np.float32).copy()
             object_rotation = np.asarray([0, 0, 0, 1], dtype=np.float32).copy()
