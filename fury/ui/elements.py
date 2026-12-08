@@ -1768,8 +1768,10 @@ class LineDoubleSlider2D(UI):
         if z_order == getattr(self, "_z_order", None):
             return
         UI.z_order.fset(self, z_order)
-        if len(getattr(self, "texts", [])) == 2:
-            self._update_actors_position()
+        for handle in self.handles:
+            handle.z_order = z_order + 1
+        for text in self.texts:
+            text.z_order = z_order + 2
 
     def _update_actors_position(self):
         """Update the position of the track and handle actors."""
