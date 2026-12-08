@@ -9,7 +9,7 @@ import numpy.testing as npt
 import pytest
 
 from fury import ui, window
-from fury.data import DATA_DIR, fetch_viz_icons, fetch_viz_new_icons, read_viz_icons
+from fury.data import DATA_DIR, read_viz_icons
 from fury.io import load_image, save_image
 from fury.lib import KeyboardEvent, WheelEvent
 from fury.testing import VisualTest
