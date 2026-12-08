@@ -1525,7 +1525,7 @@ class ShowManager:
                         f"direction, got {view_up.tolist()}"
                     )
                 cos = abs(float(np.dot(view_up / norm, axis_vector)))
-                if cos > 0.999 * float(np.linalg.norm(axis_vector)):
+                if cos > 0.999:
                     raise ValueError(
                         f"view_up for axis {label!r} is parallel to the axis, "
                         "so the camera has no defined up"
