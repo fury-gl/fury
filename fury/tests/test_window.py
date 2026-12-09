@@ -34,7 +34,6 @@ from fury.ui import (
     TextBox2D,
     TextButton2D,
     UIContext,
-    UIContextState,
 )
 from fury.window import (
     Scene,
@@ -670,16 +669,39 @@ def test_show_manager_set_enable_events(ui_context):
         scene=scene, size=(160, 120), pixel_ratio=1, window_type="offscreen"
     )
     try:
-        loader_draw(show_m)
+        draw_events(show_m)
         show_m.set_enable_events(False)
-        loader_click(show_m, 50, 40)
+        click_at(show_m, 50, 40)
         assert clicks == []
         assert not show_m.screens[0].controller.enabled
 
         show_m.set_enable_events(True)
-        loader_click(show_m, 50, 40)
+        click_at(show_m, 50, 40)
         assert clicks == [button]
         assert show_m.screens[0].controller.enabled
+    finally:
+        show_m.close()
+
+
+def test_show_manager_enable_events_false(ui_context):
+    """A manager built with enable_events=False ignores input from the start."""
+    scene = Scene()
+    button = TextButton2D(label="Count", position=(20, 20), size=(100, 40))
+    clicks = []
+    button.on_clicked = clicks.append
+    scene.add(button)
+    show_m = ShowManager(
+        scene=scene,
+        size=(160, 120),
+        pixel_ratio=1,
+        window_type="offscreen",
+        enable_events=False,
+    )
+    try:
+        draw_events(show_m)
+        click_at(show_m, 50, 40)
+        assert clicks == []
+        assert not show_m.screens[0].controller.enabled
     finally:
         show_m.close()
 
@@ -1508,24 +1530,9 @@ def test_skybox_actually_lights_a_metal():
     assert lit > 200
 
 
-@pytest.fixture
-def ui_context():
+def draw_events(show_m):
     """
-    Run a test on a fresh UI state and leave a fresh one behind.
-
-    Yields
-    ------
-    UIContextClass
-        The UI context exposing the state of the last active manager.
-    """
-    UIContext.activate(UIContextState())
-    yield UIContext
-    UIContext.activate(UIContextState())
-
-
-def loader_draw(show_m):
-    """
-    Process submitted canvas events and capture the rendered frame.
+    Process queued canvas events and capture the frame.
 
     Parameters
     ----------
@@ -1542,18 +1549,18 @@ def loader_draw(show_m):
     return show_m.snapshot()
 
 
-def loader_pointer(show_m, event_type, x, y, *, button=0, buttons=()):
+def pointer_event(show_m, event_type, x, y, *, button=0, buttons=()):
     """
-    Submit a complete pointer event and draw its observable effects.
+    Submit a pointer event and draw.
 
     Parameters
     ----------
     show_m : ShowManager
-        Manager receiving the raw event.
+        Manager receiving the event.
     event_type : str
         Pointer event type.
     x, y : float
-        Pointer position in logical pixels.
+        Logical pixel position.
     button : int, optional
         Button that triggered the event.
     buttons : tuple of int, optional
@@ -1575,62 +1582,57 @@ def loader_pointer(show_m, event_type, x, y, *, button=0, buttons=()):
     show_m.window.draw()
 
 
-def loader_click(show_m, x, y):
+def click_at(show_m, x, y):
     """
-    Submit a pointer move followed by a complete left-button click.
+    Submit a pointer move and a left-button click.
 
     Parameters
     ----------
     show_m : ShowManager
-        Manager receiving the raw events.
+        Manager receiving the events.
     x, y : float
-        Click position in logical pixels.
+        Logical pixel position.
     """
-    loader_pointer(show_m, "pointer_move", x, y)
-    loader_pointer(show_m, "pointer_down", x, y, button=1, buttons=(1,))
-    loader_pointer(show_m, "pointer_up", x, y, button=1)
+    pointer_event(show_m, "pointer_move", x, y)
+    pointer_event(show_m, "pointer_down", x, y, button=1, buttons=(1,))
+    pointer_event(show_m, "pointer_up", x, y, button=1)
 
 
-def loader_key(show_m, event_type, key, *, modifiers=()):
+def key_event(show_m, event_type, key, *, modifiers=()):
     """
-    Dispatch keyboard input through the canvas and render its effects.
+    Submit a keyboard event and draw.
 
     Parameters
     ----------
     show_m : ShowManager
-        Manager receiving the raw event.
+        Manager receiving the event.
     event_type : str
-        Keyboard press or release event type.
+        Key press or release event type.
     key : str
-        Key name supplied by the canvas.
+        Key name.
     modifiers : tuple of str, optional
-        Physically held modifiers reported with this event.
+        Modifiers held during the event.
     """
     show_m.window.submit_event(
         {"event_type": event_type, "key": key, "modifiers": modifiers}
     )
-    loader_draw(show_m)
+    draw_events(show_m)
 
 
 def loader_assert_arc_pixels(image, *, center, pixel_ratio=1, outer_radius=72):
     """
-    Require all three undimmed arcs at the expected logical center and radii.
+    Assert that the three undimmed arcs surround `center` at their radii.
 
     Parameters
     ----------
     image : ndarray
-        Rendered RGB or RGBA snapshot.
+        Rendered snapshot.
     center : tuple of float
-        Expected spinner center in logical coordinates.
+        Spinner center in logical pixels.
     pixel_ratio : float, optional
         Physical pixels per logical pixel.
     outer_radius : float, optional
-        Expected outer arc radius in logical pixels.
-
-    Raises
-    ------
-    AssertionError
-        An arc is absent or lies outside its expected annulus.
+        Outer arc radius in logical pixels.
     """
     rgb = image[..., :3]
     color_masks = (
@@ -1665,26 +1667,26 @@ def test_loader_dims_canvas_blocks_input_and_restores(ui_context):
         window_type="offscreen",
     )
     try:
-        original = loader_draw(show_m)
+        original = draw_events(show_m)
         show_m.show_loader()
-        loading = loader_draw(show_m)
+        loading = draw_events(show_m)
         for y, x in ((8, 8), (8, 628), (350, 8), (350, 628)):
             assert np.all(loading[y, x, :3] < original[y, x, :3])
         loader_assert_arc_pixels(loading, center=(320, 180))
 
-        loader_click(show_m, 60, 55)
+        click_at(show_m, 60, 55)
         assert clicks == []
         assert not any(screen.controller.enabled for screen in show_m.screens)
 
         show_m.hide_loader()
-        np.testing.assert_array_equal(loader_draw(show_m), original)
+        np.testing.assert_array_equal(draw_events(show_m), original)
         assert all(screen.controller.enabled for screen in show_m.screens)
-        loader_click(show_m, 60, 55)
+        click_at(show_m, 60, 55)
         assert clicks == [button]
 
         show_m.show_loader()
         show_m.window.set_logical_size(800, 400)
-        loader_assert_arc_pixels(loader_draw(show_m), center=(400, 200))
+        loader_assert_arc_pixels(draw_events(show_m), center=(400, 200))
     finally:
         show_m.close()
 
@@ -1698,18 +1700,18 @@ def test_loader_textbox_shift_released_while_blocked(ui_context):
         scene=scene, size=(400, 300), pixel_ratio=1, window_type="offscreen"
     )
     try:
-        loader_draw(show_m)
+        draw_events(show_m)
         x, y = textbox.text.get_position()
-        loader_click(show_m, x + 5, y + 5)
+        click_at(show_m, x + 5, y + 5)
         assert textbox._has_focus
 
-        loader_key(show_m, "key_down", "Shift", modifiers=("Shift",))
+        key_event(show_m, "key_down", "Shift", modifiers=("Shift",))
         show_m.show_loader()
-        loader_key(show_m, "key_up", "Shift")
+        key_event(show_m, "key_up", "Shift")
         show_m.hide_loader()
 
-        loader_key(show_m, "key_down", "a")
-        loader_key(show_m, "key_up", "a")
+        key_event(show_m, "key_down", "a")
+        key_event(show_m, "key_up", "a")
         assert textbox._message == "a"
         assert ui_context.active_ui is textbox.text
     finally:
@@ -1730,19 +1732,19 @@ def test_loader_hover_recovers_on_same_button(ui_context):
         scene=scene, size=(400, 300), pixel_ratio=1, window_type="offscreen"
     )
     try:
-        loader_draw(show_m)
-        loader_pointer(show_m, "pointer_move", 35, 35)
-        hovered = loader_draw(show_m)
+        draw_events(show_m)
+        pointer_event(show_m, "pointer_move", 35, 35)
+        hovered = draw_events(show_m)
         assert button.is_hovered
         np.testing.assert_array_equal(hovered[35, 35, :3], (0, 255, 0))
 
         show_m.show_loader()
-        loader_draw(show_m)
+        draw_events(show_m)
         show_m.hide_loader()
         assert not button.is_hovered
 
-        loader_pointer(show_m, "pointer_move", 36, 35)
-        recovered = loader_draw(show_m)
+        pointer_event(show_m, "pointer_move", 36, 35)
+        recovered = draw_events(show_m)
         assert button.is_hovered
         np.testing.assert_array_equal(recovered[35, 35], hovered[35, 35])
     finally:
@@ -1761,23 +1763,42 @@ def test_loader_press_without_move_blurs_textbox(ui_context):
         scene=scene, size=(400, 300), pixel_ratio=1, window_type="offscreen"
     )
     try:
-        loader_draw(show_m)
+        draw_events(show_m)
         x, y = textbox.text.get_position()
-        loader_click(show_m, x + 5, y + 5)
+        click_at(show_m, x + 5, y + 5)
         assert textbox._has_focus
 
-        loader_pointer(show_m, "pointer_move", 260, 55)
+        pointer_event(show_m, "pointer_move", 260, 55)
         show_m.show_loader()
-        loader_draw(show_m)
+        draw_events(show_m)
         show_m.hide_loader()
-        loader_pointer(show_m, "pointer_down", 260, 55, button=1, buttons=(1,))
-        loader_pointer(show_m, "pointer_up", 260, 55, button=1)
+        pointer_event(show_m, "pointer_down", 260, 55, button=1, buttons=(1,))
+        pointer_event(show_m, "pointer_up", 260, 55, button=1)
         assert clicks == [button]
         assert not textbox._has_focus
 
-        loader_key(show_m, "key_down", "a")
-        loader_key(show_m, "key_up", "a")
+        key_event(show_m, "key_down", "a")
+        key_event(show_m, "key_up", "a")
         assert textbox._message == "Value"
+    finally:
+        show_m.close()
+
+
+def test_loader_shown_from_click_restores_controller(ui_context):
+    """A loader shown by a button click does not leave the camera controller off."""
+    scene = Scene()
+    button = TextButton2D(label="Load", position=(30, 30), size=(120, 50))
+    scene.add(button)
+    show_m = ShowManager(
+        scene=scene, size=(400, 300), pixel_ratio=1, window_type="offscreen"
+    )
+    button.on_clicked = lambda _button: show_m.show_loader()
+    try:
+        draw_events(show_m)
+        click_at(show_m, 60, 55)
+        show_m.hide_loader()
+
+        assert all(screen.controller.enabled for screen in show_m.screens)
     finally:
         show_m.close()
 
@@ -1802,22 +1823,22 @@ def test_loader_two_managers_use_own_canvas_size(ui_context):
     ]
     manager_a, manager_b = managers
     try:
-        loader_draw(manager_a)
-        loader_draw(manager_b)
-        loader_draw(manager_b)
+        draw_events(manager_a)
+        draw_events(manager_b)
+        draw_events(manager_b)
 
         manager_a.show_loader(message="Preparing")
-        loader_assert_arc_pixels(loader_draw(manager_a), center=(200, 150))
+        loader_assert_arc_pixels(draw_events(manager_a), center=(200, 150))
         manager_b.show_loader()
         loader_assert_arc_pixels(
-            loader_draw(manager_b), center=(100, 50), outer_radius=25
+            draw_events(manager_b), center=(100, 50), outer_radius=25
         )
-        loader_assert_arc_pixels(loader_draw(manager_a), center=(200, 150))
+        loader_assert_arc_pixels(draw_events(manager_a), center=(200, 150))
 
         manager_b.hide_loader()
         text.message = "Hello there"
-        loader_draw(manager_a)
-        image = loader_draw(manager_b)
+        draw_events(manager_a)
+        image = draw_events(manager_b)
         rows = np.flatnonzero(np.all(image[..., :3] > 200, axis=-1).any(axis=1))
         assert rows.size > 0
         assert rows.min() >= 10
@@ -1843,10 +1864,10 @@ def test_show_managers_place_event_ui_with_own_canvas_size(ui_context):
         lambda _event: rect.set_position((20, 40)), "key_down"
     )
     try:
-        loader_draw(manager_a)
-        loader_draw(manager_b)
-        loader_key(manager_a, "key_down", "x")
-        image = loader_draw(manager_a)
+        draw_events(manager_a)
+        draw_events(manager_b)
+        key_event(manager_a, "key_down", "x")
+        image = draw_events(manager_a)
         red = (image[..., 0] > 240) & (image[..., 1] < 20) & (image[..., 2] < 20)
         rows = np.flatnonzero(red.any(axis=1))
         assert (rows.min(), rows.max()) == (40, 69)
@@ -1868,25 +1889,25 @@ def test_show_managers_route_keys_to_own_focus(ui_context):
     ]
     manager_a, manager_b = managers
     try:
-        loader_draw(manager_a)
-        loader_draw(manager_b)
+        draw_events(manager_a)
+        draw_events(manager_b)
         x, y = box.text.get_position()
-        loader_click(manager_a, x + 5, y + 5)
+        click_at(manager_a, x + 5, y + 5)
         assert box._has_focus
 
-        loader_key(manager_b, "key_down", "a")
-        loader_key(manager_b, "key_up", "a")
+        key_event(manager_b, "key_down", "a")
+        key_event(manager_b, "key_up", "a")
         assert box._message == "Value"
 
-        loader_key(manager_a, "key_down", "a")
-        loader_key(manager_a, "key_up", "a")
+        key_event(manager_a, "key_down", "a")
+        key_event(manager_a, "key_up", "a")
         assert box._message == "Valuea"
     finally:
         for manager in managers:
             manager.close()
 
 
-def test_loader_show_hide_lifecycle():
+def test_loader_show_hide_lifecycle(ui_context):
     """Loader callbacks are registered once, replaced on reuse, and cleaned up."""
     show_m = ShowManager(size=(320, 240), pixel_ratio=1, window_type="offscreen")
     try:
@@ -1917,8 +1938,73 @@ def test_loader_show_hide_lifecycle():
         show_m.close()
 
 
+def test_loader_set_enable_events_while_visible(ui_context):
+    """Enabling events under a visible loader keeps input blocked until it hides."""
+    scene = Scene()
+    button = TextButton2D(label="Count", position=(20, 20), size=(100, 40))
+    clicks = []
+    button.on_clicked = clicks.append
+    scene.add(button)
+    show_m = ShowManager(
+        scene=scene, size=(160, 120), pixel_ratio=1, window_type="offscreen"
+    )
+    try:
+        draw_events(show_m)
+        show_m.show_loader()
+        show_m.set_enable_events(True)
+        click_at(show_m, 50, 40)
+        assert clicks == []
+        assert not show_m.screens[0].controller.enabled
+
+        show_m.hide_loader()
+        assert show_m.screens[0].controller.enabled
+        click_at(show_m, 50, 40)
+        assert clicks == [button]
+
+        show_m.show_loader()
+        show_m.set_enable_events(False)
+        show_m.hide_loader()
+        assert not show_m.screens[0].controller.enabled
+    finally:
+        show_m.close()
+
+
+def test_loader_stops_on_canvas_close_event(ui_context):
+    """A close event from the canvas cancels the loader's animation callback."""
+    show_m = ShowManager(size=(160, 120), pixel_ratio=1, window_type="offscreen")
+    try:
+        show_m.show_loader()
+        assert show_m.callbacks
+
+        show_m.window.submit_event({"event_type": "close"})
+        show_m.window._process_events()
+        assert not show_m.callbacks
+    finally:
+        show_m.close()
+
+
+def test_loader_shown_during_drag_restores_controller(ui_context):
+    """A loader shown mid-drag does not leave the camera controller off."""
+    scene = Scene()
+    scene.add(TextButton2D(label="Drag", position=(20, 20), size=(100, 40)))
+    show_m = ShowManager(
+        scene=scene, size=(160, 120), pixel_ratio=1, window_type="offscreen"
+    )
+    try:
+        draw_events(show_m)
+        pointer_event(show_m, "pointer_move", 50, 40)
+        pointer_event(show_m, "pointer_down", 50, 40, button=1, buttons=(1,))
+        assert not show_m.screens[0].controller.enabled
+
+        show_m.show_loader()
+        show_m.hide_loader()
+        assert show_m.screens[0].controller.enabled
+    finally:
+        show_m.close()
+
+
 @pytest.mark.skipif(not have_imgui_bundle, reason="Needs ImGui Bundle")
-def test_loader_blocks_imgui_input():
+def test_loader_blocks_imgui_input(ui_context):
     """ImGui widgets ignore clicks while the loader is visible and resume afterwards."""
     imgui = imgui_bundle.imgui
     state = {"checked": False, "position": None}
@@ -1950,19 +2036,19 @@ def test_loader_blocks_imgui_input():
         imgui_draw_function=draw_gui,
     )
     try:
-        loader_draw(show_m)
-        loader_draw(show_m)
+        draw_events(show_m)
+        draw_events(show_m)
         x, y = state["position"]
-        loader_click(show_m, x, y)
+        click_at(show_m, x, y)
         assert state["checked"]
 
         show_m.show_loader(message="Working")
-        loader_click(show_m, x, y)
+        click_at(show_m, x, y)
         assert state["checked"]
 
         show_m.hide_loader()
-        loader_draw(show_m)
-        loader_click(show_m, x, y)
+        draw_events(show_m)
+        click_at(show_m, x, y)
         assert not state["checked"]
     finally:
         show_m.close()

@@ -20,6 +20,7 @@ from scipy import ndimage
 
 from fury.actor import Group
 from fury.actor.core import create_axes_helper
+from fury.decorators import warn_on_args_to_kwargs
 from fury.io import load_image
 from fury.lib import (
     AmbientLight,
@@ -54,7 +55,8 @@ from fury.lib import (
 )
 from fury.motion import Animation, CameraAnimation, Timeline
 from fury.optpkg import optional_package
-from fury.ui import UI, Loader2D, UIContext, UIContextState
+from fury.ui import UI, Loader2D, UIContext
+from fury.ui.context import UIContextState
 
 cv2, have_cv2, _ = optional_package(
     "cv2",
@@ -873,9 +875,7 @@ class ShowManager:
         if imgui:
             self.enable_imgui(imgui_draw_function=imgui_draw_function)
 
-        self.enable_events = enable_events
-        if not enable_events:
-            self.set_enable_events(False)
+        self.set_enable_events(enable_events)
         self._on_resize = lambda _size: None
         self._resize(self._size)
 
@@ -888,30 +888,29 @@ class ShowManager:
         message : str or None
             Text beneath the spinner. None clears any previous message.
 
+        Raises
+        ------
+        TypeError
+            If `message` is not a string or None.
+        RuntimeError
+            If the canvas is closed.
+
         Notes
         -----
-        Animation uses the GUI callback scheduler. Application work must yield
-        to the event loop; this method does not run work in the background.
-        Repeated calls update the message without restarting the animation.
-        Held input is cancelled while focus and lock toggles are preserved.
-        Hover and click targeting resume on the next accepted pointer movement or
-        press.
-        ImGui output is not drawn while the loader is visible.
+        The loader spins only while the event loop runs, so application work
+        must yield to it. Mouse and keyboard input is ignored until
+        :meth:`hide_loader` is called. Calling this again only changes the
+        message. ImGui output is hidden while the loader is visible.
         """
-        if message is not None and not isinstance(message, str):
-            raise TypeError("message must be a string or None")
         if self.window.get_closed():
             raise RuntimeError("cannot show loader on a closed canvas")
-        size = self.renderer.logical_size
-        if not all(value > 0 for value in size):
-            size = tuple(max(1, value) for value in self.size)
+        size = self._get_canvas_size() or tuple(max(1, value) for value in self.size)
         UIContext.activate(self._ui_state)
         UIContext.canvas_size = size
         if self._loader is None:
             self._loader = Loader2D(size=size, message=message)
             self._loader_scene = Scene()
             self._loader_scene.add(self._loader)
-            self._loader.set_visibility(False)
         else:
             self._loader.message = message
         if self._loader_callback_name is not None:
@@ -924,6 +923,9 @@ class ShowManager:
             self._loader_generation += 1
             name = f"_fury_loader_{id(self)}_{self._loader_generation}"
         self._loader_callback_name = name
+        if self._is_dragging:
+            # The blocked pointer-up cannot re-enable controllers after the loader.
+            self._toggle_screen_controllers(disable=False)
         self._loader_controller_states = [
             (screen.controller, screen.controller.enabled) for screen in self.screens
         ]
@@ -944,6 +946,18 @@ class ShowManager:
     def hide_loader(self):
         """Hide the loader and restore the saved controller states."""
         self._stop_loader(redraw=True)
+
+    def _get_canvas_size(self):
+        """
+        Return the renderer's logical size once the canvas has an area.
+
+        Returns
+        -------
+        tuple or None
+            Width and height in logical pixels, or None for an empty canvas.
+        """
+        size = self.renderer.logical_size
+        return size if all(value > 0 for value in size) else None
 
     def _stop_loader(self, *, redraw=False):
         """
@@ -980,9 +994,7 @@ class ShowManager:
         self.render()
 
     def _reset_interaction_state(self):
-        """
-        Release held input and mark the pointer target stale without changing focus.
-        """
+        """Release held input and mark the pointer target stale; keep focus."""
         UIContext.activate(self._ui_state)
         self._repeat_key_event = None
         self._is_dragging = False
@@ -992,7 +1004,7 @@ class ShowManager:
             pending = list(screen.scene.ui_elements)
             while pending:
                 element = pending.pop()
-                element._reset_interaction_state()
+                element.reset_interaction_state()
                 pending.extend(element._children)
         if self._imgui is not None:
             io = self._imgui.backend.io
@@ -1272,13 +1284,6 @@ class ShowManager:
             calculate_screen_sizes(self._screen_config, self.renderer.logical_size),
         )
         reposition_ui(self.screens)
-        logical_size = self.renderer.logical_size
-        if self._loader is not None and all(value > 0 for value in logical_size):
-            UIContext.canvas_size = logical_size
-            if not np.array_equal(self._loader._get_size(), logical_size):
-                self._loader.resize(logical_size)
-            else:
-                self._loader._update_actors_position()
         self.render()
 
     def _on_repeat_callback(self, func, time, name, *args):
@@ -2270,14 +2275,13 @@ class ShowManager:
         UIContext.activate(self._ui_state)
         self._frame_count += 1
         update_layout = True if self._frame_count == 2 else False
-        logical_size = self.renderer.logical_size
-        has_canvas = all(value > 0 for value in logical_size)
-        if has_canvas:
-            UIContext.canvas_size = logical_size
+        size = self._get_canvas_size()
+        if size is not None:
+            UIContext.canvas_size = size
         overlay = None
-        if self._loader_callback_name is not None and has_canvas:
-            if not np.array_equal(self._loader._get_size(), logical_size):
-                self._loader.resize(logical_size)
+        if self._loader_callback_name is not None and size is not None:
+            if not np.array_equal(self._loader._get_size(), size):
+                self._loader.resize(size)
             self._loader.update_layout()
             overlay = self._loader_scene
         render_screens(

@@ -37,7 +37,7 @@ from fury.data import read_viz_icons
 from fury.geometry import buffer_to_geometry
 from fury.io import get_extension, load_image, load_image_texture
 from fury.lib import EventType, Texture
-from fury.material import _create_mesh_material
+from fury.material import create_mesh_material
 from fury.primitive import prim_ring
 from fury.ui.containers import ImageContainer2D, Panel2D
 from fury.ui.context import UIContext
@@ -65,39 +65,6 @@ CARD_ACTION_COLORS = {
 LOWERS = r"`1234567890-=[]\;',./"
 UPPERS = r'~!@#$%^&*()_+{}|:"<>?'
 SHIFT_TRANS = str.maketrans(LOWERS, UPPERS)
-LOADER_DEGREES_PER_SECOND = 200
-
-
-def _validate_loader_size(size):
-    """
-    Validate and normalize the loader dimensions.
-
-    Parameters
-    ----------
-    size : (float, float)
-        Width and height in logical pixels.
-
-    Returns
-    -------
-    ndarray
-        Two positive finite dimensions.
-
-    Raises
-    ------
-    ValueError
-        If `size` is not two positive finite numbers.
-    """
-    try:
-        dimensions = np.asarray(size, dtype=float)
-    except (TypeError, ValueError, OverflowError):
-        raise ValueError("size must contain two positive finite values") from None
-    if (
-        dimensions.shape != (2,)
-        or not np.all(np.isfinite(dimensions))
-        or np.any(dimensions <= 0)
-    ):
-        raise ValueError("size must contain two positive finite values")
-    return dimensions
 
 
 class Loader2D(UI):
@@ -113,20 +80,35 @@ class Loader2D(UI):
     message : str or None
         Text displayed beneath the spinner. None clears the text.
 
+    Raises
+    ------
+    TypeError
+        If `message` is not a string or None.
+
     Notes
     -----
-    The outer arc has a maximum radius of 72 logical pixels, capped at one
-    quarter of the smaller loader dimension.
-
-    Three-arc loader design inspired by Karandeep Singh Juneja (@karandeepSJ),
-    FURY PR #19: https://github.com/fury-gl/fury/pull/19.
+    The outer arc radius is capped at one quarter of the smaller loader
+    dimension.
     """
+
+    DEGREES_PER_SECOND = 200
+    MAX_RADIUS = 72
+    RING_WIDTH = 0.08
+    RING_SEGMENTS = 108
+    ARCS = (
+        (1.0, 90, (0, 0, 1), 0),
+        (0.8, 80, (1, 0, 0), 30),
+        (0.6, 70, (1, 1, 0), 60),
+    )
+    MESSAGE_MARGIN = 32
+    MESSAGE_GAP = 12
+    MESSAGE_BOTTOM_MARGIN = 28
 
     def __init__(self, *, size=(800, 800), position=(0, 0), message=None):
         """Initialize the loader's visuals, message, and animation phase."""
         if message is not None and not isinstance(message, str):
             raise TypeError("message must be a string or None")
-        self._dims = _validate_loader_size(size)
+        self._dims = np.asarray(size, dtype=float)
         self._message = message or ""
         self._phase = 0.0
         self._visible = True
@@ -145,22 +127,18 @@ class Loader2D(UI):
         )
         self._children.extend((self.overlay, self.text))
         self.arcs = []
-        for radius, triangles, color in zip(
-            (1.0, 0.8, 0.6),
-            (54, 48, 42),
-            ((0, 0, 1), (1, 0, 0), (1, 1, 0)),
-            strict=True,
-        ):
+        for radius, sweep, color, _ in self.ARCS:
             positions, indices = prim_ring(
-                inner_radius=radius - 0.08,
+                inner_radius=radius - self.RING_WIDTH,
                 outer_radius=radius,
-                circumferential_segments=108,
+                circumferential_segments=self.RING_SEGMENTS,
                 radial_segments=1,
             )
+            triangles = round(sweep / 360 * self.RING_SEGMENTS * 2)
             geometry = buffer_to_geometry(
                 positions=positions, indices=indices[:triangles]
             )
-            material = _create_mesh_material(
+            material = create_mesh_material(
                 material="basic", mode="auto", alpha_mode="blend", depth_write=False
             )
             material.color = (*color, 1)
@@ -204,15 +182,19 @@ class Loader2D(UI):
         width, height = self._dims
         position = self.get_position()
         center = position + self._dims / 2
-        radius = min(72, width / 4, height / 4)
+        radius = min(self.MAX_RADIUS, width / 4, height / 4)
         self.overlay.set_position(position)
-        self.set_actor_position(self.overlay.actor, center, self.z_order, sub_order=0)
         for order, arc in enumerate(self.arcs, start=1):
             arc.local.scale = (radius, radius, 1)
             self.set_actor_position(arc, center, self.z_order, sub_order=order)
-        self.text.resize((max(1, width - 32), max(1, height / 2 - radius - 28)))
+        self.text.resize(
+            (
+                max(1, width - self.MESSAGE_MARGIN),
+                max(1, height / 2 - radius - self.MESSAGE_BOTTOM_MARGIN),
+            )
+        )
         self.text.set_position(
-            (center[0] - self.text.size[0] / 2, center[1] + radius + 12)
+            (center[0] - self.text.size[0] / 2, center[1] + radius + self.MESSAGE_GAP)
         )
         self.update_layout()
 
@@ -240,17 +222,16 @@ class Loader2D(UI):
         Parameters
         ----------
         size : (float, float)
-            Positive finite width and height in logical pixels.
+            Width and height in logical pixels.
         """
-        dimensions = _validate_loader_size(size)
-        self._dims = dimensions
-        self.overlay.resize(dimensions)
+        self._dims = np.asarray(size, dtype=float)
+        self.overlay.resize(self._dims)
         self._update_actors_position()
 
     def _update_rotations(self):
-        """Apply the shared animation phase and each arc's initial offset."""
-        for arc, offset in zip(self.arcs, (0, 30, 60), strict=True):
-            half_angle = np.deg2rad(self._phase + offset) / 2
+        """Apply the shared animation phase and each arc's start angle."""
+        for arc, (_, _, _, start) in zip(self.arcs, self.ARCS, strict=True):
+            half_angle = np.deg2rad(self._phase + start) / 2
             arc.local.rotation = (0, 0, np.sin(half_angle), np.cos(half_angle))
 
     def advance(self, delta_time):
@@ -260,18 +241,10 @@ class Loader2D(UI):
         Parameters
         ----------
         delta_time : float
-            Finite, non-negative elapsed time in seconds.
+            Elapsed time in seconds.
         """
-        try:
-            delta_time = float(delta_time)
-        except (TypeError, ValueError, OverflowError):
-            raise ValueError("delta_time must be finite and non-negative") from None
-        if not np.isfinite(delta_time) or delta_time < 0:
-            raise ValueError("delta_time must be finite and non-negative")
-        if delta_time:
-            elapsed = delta_time % (360 / LOADER_DEGREES_PER_SECOND)
-            self._phase = (self._phase + LOADER_DEGREES_PER_SECOND * elapsed) % 360
-            self._update_rotations()
+        self._phase = (self._phase + self.DEGREES_PER_SECOND * delta_time) % 360
+        self._update_rotations()
 
     @property
     def message(self):
@@ -294,6 +267,11 @@ class Loader2D(UI):
         ----------
         message : str or None
             Text beneath the arcs; None clears it.
+
+        Raises
+        ------
+        TypeError
+            If `message` is not a string or None.
         """
         if message is not None and not isinstance(message, str):
             raise TypeError("message must be a string or None")
@@ -1335,9 +1313,9 @@ class TextBox2D(UI):
             z_order=z_order,
         )
 
-    def _reset_interaction_state(self):
+    def reset_interaction_state(self):
         """Cancel held modifiers without changing text, focus, or CapsLock."""
-        super()._reset_interaction_state()
+        super().reset_interaction_state()
         self._shift_pressed = False
 
     def _setup(self):

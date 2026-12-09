@@ -133,7 +133,7 @@ class UI(metaclass=abc.ABCMeta):
         self.on_blur = lambda event: None
         self.on_wheel = lambda event: None
 
-    def _reset_interaction_state(self):
+    def reset_interaction_state(self):
         """Cancel held mouse input and invalidate hover without changing focus."""
         self.left_button_state = "released"
         self.right_button_state = "released"
@@ -1892,9 +1892,9 @@ class Button2D(UI):
         self.resize(size)
         self.update_visual_state()
 
-    def _reset_interaction_state(self):
+    def reset_interaction_state(self):
         """Cancel transient button feedback while preserving toggle state."""
-        super()._reset_interaction_state()
+        super().reset_interaction_state()
         if self.is_pressed or self.is_hovered:
             self.is_pressed = False
             self.is_hovered = False

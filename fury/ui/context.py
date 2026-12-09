@@ -30,9 +30,8 @@ class UIContextClass:
 
     Notes
     -----
-    Each `ShowManager` owns a `UIContextState` and activates it whenever it
-    handles input, resizes, draws, or runs its callbacks. Focus, hover, and
-    canvas size therefore never leak between windows. Z-order bounds are shared.
+    Each `ShowManager` activates its own `UIContextState`; z-order bounds are
+    shared.
     """
 
     _instance = None
