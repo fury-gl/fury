@@ -488,40 +488,16 @@ def update_camera(camera, *, size=None, target=None, view_dir=None, view_up=None
         not isinstance(target, GfxScene) and target is not None  # type: ignore [misc]
     )
 
-    if has_object and target.get_world_bounding_sphere() is not None:
-        camera.show_object(target, view_dir=view_dir, up=view_up)
+    bounding_sphere = target.get_world_bounding_sphere() if has_object else None
+
+    if bounding_sphere is not None:
+        camera.show_object(bounding_sphere, view_dir=view_dir, up=view_up)
     else:
         if size is not None:
             camera.width = size[0]
             camera.height = size[1]
         if view_up is not None:
             camera.world.reference_up = view_up
-
-
-def _get_scene_center(camera, scene):
-    """
-    Center of scene using the bounding box.
-
-    Parameters
-    ----------
-    camera : Camera
-        The camera object looking at the scene.
-    scene : Scene
-        Scene used for calculating the center.
-        If the scene is empty, the center is calculated based on the camera position and
-        forward direction.
-
-    Returns
-    -------
-    ndarray
-        The center of the scene as a 3D numpy array.
-    """
-    bbox = scene.main_scene.get_world_bounding_box()
-    if bbox is not None and np.isfinite(bbox).all():
-        return np.asarray(0.5 * (bbox[0] + bbox[1]), dtype=np.float32)
-
-    camera_pos = np.asarray(camera.world.position, dtype=np.float32)
-    return camera_pos + np.asarray(camera.world.forward, dtype=np.float32)
 
 
 def _reference_up_for_axis(axis_dir):
@@ -548,12 +524,33 @@ def _reference_up_for_axis(axis_dir):
     return np.array([0.0, 1.0, 0.0], dtype=np.float32)
 
 
-def set_camera_from_axis(screen, axis_direction):
+def _is_viewing_from(camera, axis_direction):
+    """
+    Check whether the camera already looks at the scene from an axis direction.
+
+    Parameters
+    ----------
+    camera : Camera
+        The PyGfx camera to check.
+    axis_direction : ndarray
+        Unit vector of the axis direction.
+
+    Returns
+    -------
+    bool
+        True if the camera looks along the negative of *axis_direction*.
+    """
+    return float(np.dot(-camera.world.forward, axis_direction)) > 0.995
+
+
+def set_camera_from_axis(screen, axis_direction, *, view_up=None, flip_on_repeat=True):
     """
     Set camera based on the axis direction proposed.
 
-    This method will preserves the distance it actually had from the center of the
-    scene. It will only move the camera to the new angle based on the direction.
+    The camera looks at the scene from the given direction and frames it. An empty
+    scene has nothing to frame, so the camera turns around the point one unit in
+    front of it and ends one unit from that point on the *axis_direction* side,
+    facing it.
 
     Parameters
     ----------
@@ -561,34 +558,35 @@ def set_camera_from_axis(screen, axis_direction):
         Screen in which the camera needs to be updated.
     axis_direction : tuple or ndarray
         The axis direction to set the camera to from the center of the scene.
+    view_up : tuple or ndarray, optional
+        The up direction of the camera after the snap. If None, the up direction
+        is chosen from the axis direction: +Y, except -Z for a +Y view and +Z for a
+        -Y view.
+    flip_on_repeat : bool, optional
+        If True and the camera already looks from *axis_direction*, the camera
+        moves to the opposite side instead.
     """
     camera = screen.camera
-    target = _get_scene_center(camera, screen.scene)
     axis_direction = np.array(axis_direction, dtype=np.float32, copy=True)
     axis_direction /= np.linalg.norm(axis_direction)
 
-    camera_pos = np.asarray(camera.world.position, dtype=np.float32)
-    camera_forward = np.asarray(camera.world.forward, dtype=np.float32)
-    distance = float(np.abs(np.dot(target - camera_pos, camera_forward)))
-    if not np.isfinite(distance) or distance < 1e-6:
-        distance = float(max(getattr(camera, "depth", 1.0), 1.0))
+    if flip_on_repeat and _is_viewing_from(camera, axis_direction):
+        axis_direction *= -1.0
 
-    current_view_axis = camera_pos - target
-    current_view_axis_norm = float(np.linalg.norm(current_view_axis))
+    if view_up is None:
+        view_up = _reference_up_for_axis(axis_direction)
 
-    if current_view_axis_norm > 1e-6:
-        current_view_axis /= current_view_axis_norm
-        if float(np.dot(current_view_axis, axis_direction)) > 0.995:
-            axis_direction *= -1.0
-
-    new_pos = target + axis_direction * distance
-    view_up = _reference_up_for_axis(axis_direction)
-    camera.world.reference_up = view_up
-    camera.world.position = new_pos
-    camera.look_at(target)
     update_camera(
-        camera, target=screen.scene, view_dir=-axis_direction, view_up=view_up
+        camera,
+        target=screen.scene,
+        view_dir=-axis_direction,
+        view_up=view_up,
     )
+
+    if not np.allclose(camera.world.forward, -axis_direction, atol=1e-5):
+        target = camera.world.position + camera.world.forward
+        camera.world.position = target + axis_direction
+        camera.look_at(target)
 
 
 def update_viewports(screens, screen_bbs):
@@ -1429,9 +1427,16 @@ class ShowManager:
         position=None,
         labels=None,
         click_callback=None,
+        view_ups=None,
+        flip_on_repeat=True,
     ):
         """
         Add an axes helper to the first screen for orientation reference.
+
+        Clicking an axis disk or label moves the camera to look at the scene from
+        that axis. *view_ups* and *flip_on_repeat* control how the camera is
+        oriented after the click, so other conventions (for example anatomical
+        views) can reuse the same gizmo.
 
         Parameters
         ----------
@@ -1455,6 +1460,26 @@ class ShowManager:
             A function to be called when an axis disk or label is clicked. The function
             should accept a single argument, which will be the axis direction vector
             corresponding to the clicked axis.
+        view_ups : list of array-like, optional
+            The up direction of the camera after clicking each axis, as six
+            ``(x, y, z)`` entries in the same order as *labels*. If None, +Y is up,
+            except -Z for the +Y axis and +Z for the -Y axis. An up direction cannot
+            be parallel to its axis.
+        flip_on_repeat : bool, optional
+            If True, clicking the axis the camera already looks from moves the
+            camera to the opposite side.
+
+        Returns
+        -------
+        Group
+            The gizmo. Its ``endpoints`` attribute maps each label to its clickable
+            disk.
+
+        Raises
+        ------
+        ValueError
+            If *view_ups* does not have one entry per axis, or an entry is zero or
+            parallel to its axis.
         """
         if screen is None:
             logging.warning("Screen index is None. Defaulting to screen 0.")
@@ -1487,14 +1512,7 @@ class ShowManager:
         if labels is None:
             labels = ["-X", "+X", "-Y", "+Y", "-Z", "+Z"]
 
-        if click_callback is not None and callable(click_callback):
-            self._axes_helper_click_callback = click_callback
-        else:
-            self._axes_helper_click_callback = lambda _axis_dir: None
-
         axes_helper_actors = create_axes_helper(labels=labels, thickness=thickness)
-        self._axes_helper = axes_helper_actors.get("group", {})
-        self._axes_helper_anchor = Group(name="Axes Helper Anchor")
         center_disk = axes_helper_actors.get("center_disk")
         axes_helper_disks = axes_helper_actors.get("disks", [])
         axes_helper_labels = axes_helper_actors.get("labels", [])
@@ -1503,6 +1521,39 @@ class ShowManager:
             np.asarray(axis_vector, dtype=np.float32)
             for axis_vector in axes_helper_actors.get("axis_vectors", [])
         ]
+
+        if view_ups is not None:
+            view_ups = [np.asarray(view_up, dtype=np.float32) for view_up in view_ups]
+            if len(view_ups) != len(axis_vectors):
+                raise ValueError(
+                    f"view_ups needs {len(axis_vectors)} entries, one per axis, "
+                    f"got {len(view_ups)}"
+                )
+            for label, view_up, axis_vector in zip(
+                labels, view_ups, axis_vectors, strict=False
+            ):
+                norm = float(np.linalg.norm(view_up))
+                if view_up.shape != (3,) or norm == 0:
+                    raise ValueError(
+                        f"view_up for axis {label!r} must be a non-zero (x, y, z) "
+                        f"direction, got {view_up.tolist()}"
+                    )
+                cos = abs(float(np.dot(view_up / norm, axis_vector)))
+                if cos > 0.999:
+                    raise ValueError(
+                        f"view_up for axis {label!r} is parallel to the axis, "
+                        "so the camera has no defined up"
+                    )
+        else:
+            view_ups = [None] * len(axis_vectors)
+
+        if click_callback is not None and callable(click_callback):
+            self._axes_helper_click_callback = click_callback
+        else:
+            self._axes_helper_click_callback = lambda _axis_dir: None
+
+        self._axes_helper = axes_helper_actors.get("group", {})
+        self._axes_helper_anchor = Group(name="Axes Helper Anchor")
 
         def _axes_pick_pointer_down(event):
             """
@@ -1517,21 +1568,41 @@ class ShowManager:
             nonlocal camera_rotation, object_rotation
             axis_direction = np.asarray(event.target._axes_direction, dtype=np.float32)
             event.stop_propagation()
-            set_camera_from_axis(self.screens[screen], axis_direction)
+            view_from = axis_direction
+            view_up = event.target._axes_view_up
+            if flip_on_repeat and _is_viewing_from(camera, axis_direction):
+                view_from = -axis_direction
+                view_up = next(
+                    (
+                        up
+                        for vector, up in zip(axis_vectors, view_ups, strict=False)
+                        if np.allclose(vector, view_from)
+                    ),
+                    None,
+                )
+            set_camera_from_axis(
+                self.screens[screen],
+                view_from,
+                view_up=view_up,
+                flip_on_repeat=False,
+            )
             camera_rotation = np.asarray([0, 0, 0, 1], dtype=np.float32).copy()
             object_rotation = np.asarray([0, 0, 0, 1], dtype=np.float32).copy()
             _axes_helper_render_callback()
             self._axes_helper_click_callback(axis_direction)
 
-        for disk_actor, label_actor, axis_vector in zip(
+        for disk_actor, label_actor, axis_vector, view_up in zip(
             axes_helper_disks,
             axes_helper_labels,
             axis_vectors,
+            view_ups,
             strict=False,
         ):
             axis_direction = np.array(axis_vector, dtype=np.float32)
             disk_actor._axes_direction = axis_direction
             label_actor._axes_direction = axis_direction
+            disk_actor._axes_view_up = view_up
+            label_actor._axes_view_up = view_up
             disk_actor.add_event_handler(
                 _axes_pick_pointer_down, EventType.POINTER_DOWN
             )
@@ -1599,6 +1670,11 @@ class ShowManager:
             repeat=True,
             name="axes_helper_rotation",
         )
+
+        self._axes_helper_anchor.endpoints = dict(
+            zip(labels, axes_helper_disks, strict=False)
+        )
+        return self._axes_helper_anchor
 
     @property
     def scene(self):
