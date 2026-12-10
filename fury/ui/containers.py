@@ -33,12 +33,18 @@ class Panel2D(UI):
         Width of the border.
     has_border : bool, optional
         If the panel should have borders.
+    resizable : bool, optional
+        If the panel should support interactive edge resizing.
 
     Attributes
     ----------
     alignment : [left, right]
         Alignment of the panel with respect to the overall screen.
     """
+
+    _resize_target_width = 10
+    _resize_highlight_width = 2
+    _resize_highlight_color = (0.55, 0.85, 0.65)
 
     def __init__(
         self,
@@ -51,6 +57,7 @@ class Panel2D(UI):
         border_color=(1, 1, 1),
         border_width=0,
         has_border=False,
+        resizable=False,
     ):
         """Initialize class instance."""
         self.border_sides = ["left", "right", "top", "bottom"]
@@ -61,6 +68,7 @@ class Panel2D(UI):
             "bottom": (0.0, 1.0),
         }
         self.has_border = has_border
+        self.resizable = resizable
         self._border_color = border_color
         self._border_width = border_width
         super().__init__(position=position)
@@ -69,6 +77,10 @@ class Panel2D(UI):
         self.color = color
         self.opacity = opacity
         self._drag_offset = None
+        self._resize_edge = None
+        self._resize_start = None
+        self._resize_start_size = None
+        self._resize_start_position = None
 
     def _setup(self):
         """
@@ -80,6 +92,44 @@ class Panel2D(UI):
         self._elements = []
         self.element_offsets = []
         self.background = Rectangle2D(size=(1, 1))
+
+        self.resize_targets = {}
+        if self.resizable:
+            self.resize_targets = {
+                "left": Rectangle2D(
+                    size=(self._resize_target_width, 1),
+                    color=self._resize_highlight_color,
+                    opacity=0,
+                ),
+                "right": Rectangle2D(
+                    size=(self._resize_target_width, 1),
+                    color=self._resize_highlight_color,
+                    opacity=0,
+                ),
+                "top": Rectangle2D(
+                    size=(1, self._resize_target_width),
+                    color=self._resize_highlight_color,
+                    opacity=0,
+                ),
+                "bottom": Rectangle2D(
+                    size=(1, self._resize_target_width),
+                    color=self._resize_highlight_color,
+                    opacity=0,
+                ),
+            }
+            for side, target in self.resize_targets.items():
+                target.on_hover = lambda event, side=side: self._highlight_resize_edge(
+                    side, True, event
+                )
+                target.on_dishover = lambda event, side=side: (
+                    self._highlight_resize_edge(side, False, event)
+                )
+                target.on_left_mouse_button_pressed = lambda event, side=side: (
+                    self._resize_edge_pressed(event, side)
+                )
+                target.on_left_mouse_button_dragged = self._resize_edge_dragged
+                target.on_left_mouse_button_released = self._resize_edge_released
+                self.add_element(target, (0, 0), _is_internal=True)
 
         if self.has_border:
             self.borders = {
@@ -119,6 +169,8 @@ class Panel2D(UI):
         actors = []
 
         actors.extend(self.background.actors)
+        for target in self.resize_targets.values():
+            actors.extend(target.actors)
         if self.has_border:
             for border in self.borders.values():
                 actors.extend(border.actors)
@@ -166,6 +218,9 @@ class Panel2D(UI):
 
             self.update_border_coords()
 
+        if self.resizable:
+            self._update_resize_target_geometry()
+
     def _update_actors_position(self):
         """Update the position of the internal actors."""
         coords = self.get_position()
@@ -173,12 +228,49 @@ class Panel2D(UI):
         for element, offset in self.element_offsets:
             if element == self.background:
                 element.z_order = self.z_order
+            elif element in self.resize_targets.values():
+                element.z_order = self.z_order + 2
             elif self.has_border and element in self.borders.values():
                 element.z_order = self.z_order + 1
             else:
                 element.z_order = self.z_order + 2
 
             element.set_position(coords + offset)
+
+        if self.resizable:
+            self._update_resize_target_geometry()
+
+    def _update_resize_target_geometry(self):
+        """Keep resize hit areas and highlights outside the panel edges."""
+        width, height = self.size
+        target_width = self._resize_target_width
+        target_height = max(height - 2 * target_width, 1)
+        target_length = max(width - 2 * target_width, 1)
+        position = self.get_position()
+        border_extent = self._border_width if self.has_border else 0
+
+        geometry = {
+            "left": (
+                (target_width, target_height),
+                (-target_width, target_width),
+            ),
+            "right": (
+                (target_width, target_height),
+                (width + border_extent, target_width),
+            ),
+            "top": (
+                (target_length, target_width),
+                (target_width, -target_width),
+            ),
+            "bottom": (
+                (target_length, target_width),
+                (target_width, height + border_extent),
+            ),
+        }
+        for side, (target_size, target_offset) in geometry.items():
+            target = self.resize_targets[side]
+            target.resize(target_size)
+            target.set_position(position + target_offset)
 
     def set_visibility(self, visibility):
         """
@@ -370,6 +462,96 @@ class Panel2D(UI):
             click_position = np.array([event.x, event.y])
             new_position = click_position - self._drag_offset
             self.set_position(new_position)
+
+    def _highlight_resize_edge(self, side, highlighted, event):
+        """
+        Highlight or restore one resize edge.
+
+        Parameters
+        ----------
+        side : str
+            The panel edge being highlighted.
+        highlighted : bool
+            Whether the edge should be highlighted.
+        event : PointerEvent
+            The pointer event that entered or left the resize edge.
+        """
+        self.resize_targets[side].opacity = (
+            self._resize_highlight_width / self._resize_target_width
+            if highlighted
+            else 0
+        )
+        canvas = getattr(event.root, "target", None)
+        if canvas is not None and hasattr(canvas, "set_cursor"):
+            cursor = "ew-resize" if side in ("left", "right") else "ns-resize"
+            canvas.set_cursor(cursor if highlighted else "default")
+
+    def _resize_edge_pressed(self, event, side):
+        """
+        Begin resizing the panel from one edge.
+
+        Parameters
+        ----------
+        event : PointerEvent
+            The pointer event that starts the resize.
+        side : str
+            The panel edge being resized.
+        """
+        self._resize_edge = side
+        self._resize_start = np.array([event.x, event.y])
+        self._resize_start_size = self.size.astype(float)
+        self._resize_start_position = self.get_position().astype(float)
+
+    def _resize_edge_dragged(self, event):
+        """
+        Resize the panel while an edge target is dragged.
+
+        Parameters
+        ----------
+        event : PointerEvent
+            The pointer event generated during the resize drag.
+        """
+        if self._resize_edge is None:
+            return
+
+        pointer = np.array([event.x, event.y])
+        delta = pointer - self._resize_start
+        size = self._resize_start_size.copy()
+        position = self._resize_start_position.copy()
+        if self._resize_edge == "left":
+            size[0] -= delta[0]
+        elif self._resize_edge == "right":
+            size[0] += delta[0]
+        elif self._resize_edge == "top":
+            size[1] -= delta[1]
+        else:
+            size[1] += delta[1]
+
+        size = np.maximum(size, 1)
+        if self._resize_edge == "left":
+            position[0] = self._resize_start_position[0] + (
+                self._resize_start_size[0] - size[0]
+            )
+        elif self._resize_edge == "top":
+            position[1] = self._resize_start_position[1] + (
+                self._resize_start_size[1] - size[1]
+            )
+        self.set_position(position)
+        self.resize(size)
+
+    def _resize_edge_released(self, event):
+        """
+        Clear the active edge resize state when the pointer is released.
+
+        Parameters
+        ----------
+        event : PointerEvent
+            The pointer event that ends the resize.
+        """
+        self._resize_edge = None
+        self._resize_start = None
+        self._resize_start_size = None
+        self._resize_start_position = None
 
     def re_align(self, window_size_change):
         """
