@@ -39,6 +39,126 @@ function homepageCopyToClipboard(btn) {
 }
 
 /**
+ * Call onChange(true|false) whenever el enters or leaves the view, or the tab
+ * is shown or hidden. Fires only when the combined state changes.
+ */
+function homepageWatchActive(el, onChange) {
+    var inView = false;
+    var active = false;
+
+    function update() {
+        var next = inView && !document.hidden;
+        if (next === active) return;
+        active = next;
+        onChange(active);
+    }
+
+    new IntersectionObserver(function(entries) {
+        inView = entries[entries.length - 1].isIntersecting;
+        update();
+    }, { threshold: 0.25 }).observe(el);
+    document.addEventListener("visibilitychange", update);
+}
+
+function homepagePlay(video) {
+    var playPromise = video.play();
+    if (playPromise) { playPromise.catch(function() {}); }
+}
+
+/**
+ * Load a demo in stages while it is in view: the poster is already shown, then
+ * data-src (compressed video) is loaded and played, then, once that has
+ * buffered, data-src-hq (full video) is loaded and swapped in at the same time.
+ */
+function homepageStageVideo(video) {
+    var hqUrl = video.getAttribute("data-src-hq");
+    var current = video;
+    var next = null;
+    var nextReady = false;
+    var compressedReady = false;
+    var active = false;
+
+    function dropNext() {
+        if (!next) return;
+        next.removeAttribute("src");
+        next.load();
+        next = null;
+        nextReady = false;
+    }
+
+    function swapIn() {
+        var incoming = next;
+        var outgoing = current;
+        incoming.addEventListener("seeked", function() {
+            if (next !== incoming) return;
+            outgoing.replaceWith(incoming);
+            outgoing.pause();
+            outgoing.removeAttribute("src");
+            outgoing.load();
+            current = incoming;
+            next = null;
+            nextReady = false;
+            if (active) homepagePlay(current);
+        }, { once: true });
+        incoming.currentTime = outgoing.currentTime;
+    }
+
+    function loadNext() {
+        var incoming;
+        if (next || !compressedReady || !hqUrl) return;
+        incoming = current.cloneNode(false);
+        incoming.muted = true;
+        incoming.preload = "auto";
+        incoming.addEventListener("canplaythrough", function() {
+            if (next !== incoming) return;
+            nextReady = true;
+            if (active) swapIn();
+        }, { once: true });
+        incoming.addEventListener("error", function() {
+            if (next !== incoming) return;
+            next = null;
+            hqUrl = null;
+        }, { once: true });
+        next = incoming;
+        incoming.src = hqUrl;
+    }
+
+    video.addEventListener("canplaythrough", function() {
+        compressedReady = true;
+        if (active) loadNext();
+    }, { once: true });
+
+    homepageWatchActive(video.parentElement, function(isActive) {
+        active = isActive;
+        if (!active) {
+            current.pause();
+            if (!nextReady) dropNext();
+            return;
+        }
+        if (!current.getAttribute("src")) current.src = video.getAttribute("data-src");
+        homepagePlay(current);
+        if (nextReady) swapIn();
+        else loadNext();
+    });
+}
+
+/**
+ * Play every demo video only while it is in view; staged ones also load lazily.
+ */
+document.addEventListener("DOMContentLoaded", function() {
+    document.querySelectorAll("video").forEach(function(video) {
+        if (video.hasAttribute("data-src-hq")) {
+            homepageStageVideo(video);
+            return;
+        }
+        homepageWatchActive(video, function(active) {
+            if (active) homepagePlay(video);
+            else video.pause();
+        });
+    });
+});
+
+/**
  * Handle tabs for the "Across the sciences" section.
  */
 document.addEventListener("DOMContentLoaded", function() {
@@ -94,18 +214,21 @@ document.addEventListener("DOMContentLoaded", function() {
     var carouselContainer = document.querySelector(".fury-sciences__tabs");
     var userInteracted = false;
 
-    // --- Preload images for seamless transitions ---
+    // --- Preload the small per-tab posters, once in view ---
     var currentSrc = displayImg.getAttribute("src");
     var basePath = "";
+    var warmed = false;
     if (currentSrc) {
         var parts = currentSrc.split("popup/");
-        if (parts.length === 2) {
-            basePath = parts[0] + "popup/";
-            // Warm the browser cache so tab switches are seamless
-            Object.keys(contentData).forEach(function(key) {
-                fetch(basePath + key + ".mp4").catch(function() {});
-            });
-        }
+        if (parts.length === 2) basePath = parts[0] + "popup/";
+    }
+
+    function warmCache() {
+        if (warmed || !basePath) return;
+        warmed = true;
+        Object.keys(contentData).forEach(function(key) {
+            new Image().src = basePath + key + ".jpg";
+        });
     }
 
     function startCarousel() {
@@ -150,6 +273,7 @@ document.addEventListener("DOMContentLoaded", function() {
                 }
             }
             if (nextSrc) {
+                displayImg.setAttribute("poster", nextSrc.replace(/\.mp4$/, ".jpg"));
                 displayImg.setAttribute("src", nextSrc);
                 // <video> needs an explicit reload + play after src change
                 displayImg.load();
@@ -184,7 +308,14 @@ document.addEventListener("DOMContentLoaded", function() {
         carouselContainer.addEventListener("focusout", resumeCarousel);
     }
 
-    startCarousel();
+    homepageWatchActive(displayImg, function(active) {
+        if (!active) {
+            stopCarousel();
+            return;
+        }
+        warmCache();
+        if (!userInteracted) startCarousel();
+    });
 });
 
 /**

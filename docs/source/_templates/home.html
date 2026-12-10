@@ -16,6 +16,7 @@
 {% endblock %}
 
 {% block body %}
+{% set fury_data = "https://github.com/fury-gl/fury-data/releases/download" %}
 <div class="hero-container">
     <div class="hero-grid">
 
@@ -81,19 +82,20 @@
 
         <div class="hero-visuals">
 
-            <!-- Animated render: demonstrates FURY output quality -->
+            <!-- Staged demo: poster, then compressed video, then full video (see homepage.js) -->
             <div class="visual-card">
-                <video autoplay loop muted playsinline preload="metadata"
-                       poster="{{ pathto('_static/images/hero.jpg', 1) }}" aria-label="FURY keyframe animation">
-                    <source src="{{ pathto('_static/images/hero.webm', 1) }}" type="video/webm">
-                    <source src="{{ pathto('_static/images/hero.mp4', 1) }}" type="video/mp4">
+                <video loop muted playsinline preload="none" width="1600" height="900"
+                       poster="{{ pathto('_static/images/hero.jpg', 1) }}"
+                       data-src="{{ fury_data }}/web-demo-harmonic-light-v1/harmonic_light_grid_1p2mb.webm"
+                       data-src-hq="{{ fury_data }}/web-demo-harmonic-light-v1/harmonic_light_grid_hq.webm"
+                       aria-label="Harmonic light: 36 Lissajous light paths rendered by FURY">
                 </video>
                 <div class="visual-footer">
                     <span>
                         <span class="visual-footer__dot">&bull;</span>
-                        keyframe animation &middot; rendered by FURY
+                        harmonic light &middot; rendered by FURY
                     </span>
-                    <span>800 &times; 450</span>
+                    <span>1600 &times; 900</span>
                 </div>
             </div>
 
@@ -145,10 +147,11 @@
             <div class="fury-feature-card">
                 <div class="fury-feature-card__visual">
                     <div class="fury-feature-card__image-wrapper">
-                        <video autoplay loop muted playsinline preload="metadata"
-                               poster="{{ pathto('_static/images/horse.jpg', 1) }}" aria-label="Shaders">
-                            <source src="{{ pathto('_static/images/horse.webm', 1) }}" type="video/webm">
-                            <source src="{{ pathto('_static/images/horse.mp4', 1) }}" type="video/mp4">
+                        <video loop muted playsinline preload="none" width="1280" height="720"
+                               poster="{{ pathto('_static/images/horse.jpg', 1) }}"
+                               data-src="{{ fury_data }}/web-demo-horse-loop-v1/horse-loop-web.mp4"
+                               data-src-hq="{{ fury_data }}/web-demo-horse-loop-v1/horse-loop.mp4"
+                               aria-label="Shaders">
                         </video>
                         <div class="fury-feature-card__caption">shader-deformed mesh, animated per frame</div>
                     </div>
@@ -173,7 +176,7 @@
                 </div>
                 <div class="fury-feature-card__visual">
                     <div class="fury-feature-card__image-wrapper">
-                        <video autoplay loop muted playsinline preload="metadata"
+                        <video loop muted playsinline preload="none"
                                poster="{{ pathto('_static/images/physical.jpg', 1) }}" aria-label="Physically based rendering">
                             <source src="{{ pathto('_static/images/physical.webm', 1) }}" type="video/webm">
                             <source src="{{ pathto('_static/images/physical.mp4', 1) }}" type="video/mp4">
@@ -187,7 +190,7 @@
             <div class="fury-feature-card">
                 <div class="fury-feature-card__visual">
                     <div class="fury-feature-card__image-wrapper">
-                        <video autoplay loop muted playsinline preload="metadata"
+                        <video loop muted playsinline preload="none"
                                poster="{{ pathto('_static/images/4.jpg', 1) }}" aria-label="Large networks">
                             <source src="{{ pathto('_static/images/4.webm', 1) }}" type="video/webm">
                             <source src="{{ pathto('_static/images/4.mp4', 1) }}" type="video/mp4">
@@ -217,7 +220,7 @@
                 </div>
                 <div class="fury-feature-card__visual">
                     <div class="fury-feature-card__image-wrapper">
-                        <video autoplay loop muted playsinline preload="metadata"
+                        <video loop muted playsinline preload="none"
                                poster="{{ pathto('_static/images/flight.jpg', 1) }}" aria-label="Real-time flight simulator">
                             <source src="{{ pathto('_static/images/flight.webm', 1) }}" type="video/webm">
                             <source src="{{ pathto('_static/images/flight.mp4', 1) }}" type="video/mp4">
@@ -283,7 +286,7 @@
 
             <div class="fury-sciences__display">
                 <div class="fury-sciences__image-wrapper">
-                    <video id="fury-sciences-img" autoplay loop muted playsinline preload="metadata"
+                    <video id="fury-sciences-img" loop muted playsinline preload="none"
                            poster="{{ pathto('_static/images/sc-dom/popup/engineering.jpg', 1) }}"
                            src="{{ pathto('_static/images/sc-dom/popup/engineering.mp4', 1) }}" aria-label="Engineering render"></video>
                 </div>
