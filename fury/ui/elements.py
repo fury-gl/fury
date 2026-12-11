@@ -788,23 +788,45 @@ class PlaybackPanel(UI):
         self.on_progress_bar_changed(slider.value)
         self.current_time = slider.value
 
+    @property
+    def playing(self):
+        """
+        Get the play state.
+
+        Returns
+        -------
+        bool
+            True if the controller is in the playing state.
+        """
+        return self._playing
+
+    @playing.setter
+    def playing(self, playing):
+        """
+        Set the play state and button without invoking any callback.
+
+        Parameters
+        ----------
+        playing : bool
+            True for the playing state, False for paused.
+        """
+        self._playing = bool(playing)
+        self._play_pause_btn.toggled = self._playing
+
     def play(self):
         """Set the controller to playing state."""
-        self._playing = True
-        self._play_pause_btn.toggled = True
+        self.playing = True
         self.on_play()
 
     def pause(self):
         """Set the controller to paused state."""
-        self._playing = False
-        self._play_pause_btn.toggled = False
+        self.playing = False
         self.on_pause()
 
     def stop(self):
         """Stop the playback and reset the timer."""
-        self._playing = False
+        self.playing = False
         self.current_time = 0
-        self._play_pause_btn.toggled = False
         self.on_stop()
 
     def loop(self):

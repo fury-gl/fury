@@ -1267,6 +1267,26 @@ def test_show_manager_add_animation_registers_update_callback(timeline):
     assert len(show_m._callbacks) == 1
 
 
+def test_show_manager_add_animation_syncs_playback_panel():
+    show_m = ShowManager(window_type="offscreen")
+    timeline = Timeline(playback_panel=True, length=10)
+    panel = timeline.playback_panel
+
+    try:
+        show_m.add_animation(timeline)
+
+        assert timeline.playing is True
+        assert panel.playing is True
+        assert panel._play_pause_btn.toggled is True
+
+        panel._play_pause_btn.do_click()
+
+        assert timeline.playing is False
+        assert panel.playing is False
+    finally:
+        show_m.close()
+
+
 def test_show_manager_add_animation_rejects_invalid_object():
     show_m = ShowManager(window_type="offscreen")
 

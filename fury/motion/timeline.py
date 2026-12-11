@@ -134,6 +134,8 @@ class Timeline:
                 perf_counter() - self._current_timestamp / self.speed
             )
             self._timeline_status = "play"
+            if self.has_playback_panel:
+                self.playback_panel.playing = True
 
     def pause(self):
         """
@@ -143,6 +145,8 @@ class Timeline:
         """
         self._current_timestamp = self.current_timestamp
         self._timeline_status = "pause"
+        if self.has_playback_panel:
+            self.playback_panel.playing = False
 
     def stop(self):
         """
@@ -152,6 +156,8 @@ class Timeline:
         """
         self._current_timestamp = 0
         self._timeline_status = "stop"
+        if self.has_playback_panel:
+            self.playback_panel.playing = False
         self.update(force=True)
 
     def restart(self):
@@ -163,6 +169,8 @@ class Timeline:
         self._current_timestamp = 0
         self._last_started_time = perf_counter()
         self._timeline_status = "play"
+        if self.has_playback_panel:
+            self.playback_panel.playing = True
         self.update(force=True)
 
     @property
@@ -396,11 +404,7 @@ class Timeline:
                 self.seek(0)
             else:
                 self.seek(self.duration)
-                # Doing this will pause both the timeline and the panel.
-                if self.has_playback_panel:
-                    self.playback_panel.pause()
-                else:
-                    self.pause()
+                self.pause()
         if self.playing or force:
             [anim.update_animation(time=time) for anim in self._animations]
 

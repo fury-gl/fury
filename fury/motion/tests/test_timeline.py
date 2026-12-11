@@ -29,6 +29,70 @@ def test_timeline_playback_panel():
     assert tl.playback_panel.on_pause.__func__ is tl.pause.__func__
 
 
+def assert_panel_state(tl, playing):
+    """
+    Assert the timeline, the panel and its button agree on the play state.
+
+    Parameters
+    ----------
+    tl : Timeline
+        Timeline with a playback panel.
+    playing : bool
+        Expected play state.
+    """
+    assert tl.playing is playing
+    assert tl.playback_panel.playing is playing
+    assert tl.playback_panel._play_pause_btn.toggled is playing
+
+
+def test_timeline_playback_panel_sync():
+    """Programmatic playback commands keep the panel and its button in sync."""
+    tl = Timeline(playback_panel=True, length=10)
+    assert_panel_state(tl, False)
+
+    tl.play()
+    assert_panel_state(tl, True)
+
+    # The first click after programmatic playback pauses.
+    tl.playback_panel._play_pause_btn.do_click()
+    assert_panel_state(tl, False)
+
+    tl.playback_panel._play_pause_btn.do_click()
+    assert_panel_state(tl, True)
+
+    tl.pause()
+    assert_panel_state(tl, False)
+
+    tl.restart()
+    assert_panel_state(tl, True)
+
+    tl.stop()
+    assert_panel_state(tl, False)
+    npt.assert_almost_equal(tl.playback_panel.current_time, 0)
+
+
+def test_timeline_playback_panel_stop_button_after_play():
+    """The panel stop button stops a timeline that was started programmatically."""
+    tl = Timeline(playback_panel=True, length=10)
+    tl.play()
+
+    tl.playback_panel._stop_btn.do_click()
+
+    assert_panel_state(tl, False)
+    assert tl.stopped is True
+
+
+def test_timeline_playback_panel_pauses_at_end_without_loop():
+    """A non-looping timeline that reaches its end leaves the panel paused."""
+    tl = Timeline(playback_panel=True, length=0.05, loop=False)
+    tl.play()
+
+    time.sleep(0.1)
+    tl.update()
+
+    assert_panel_state(tl, False)
+
+
 def test_timeline_add_animation():
     tl = Timeline()
     anim = Animation()

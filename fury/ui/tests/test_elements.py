@@ -297,6 +297,25 @@ def test_playback_panel_state_commands():
     assert playback._loop_btn.toggled is True
 
 
+def test_playback_panel_playing_setter_does_not_fire_callbacks():
+    """Setting the play state updates the panel without invoking callbacks."""
+    playback = ui.PlaybackPanel()
+    fired = []
+    playback.on_play = lambda: fired.append("play")
+    playback.on_pause = lambda: fired.append("pause")
+    playback.on_stop = lambda: fired.append("stop")
+
+    playback.playing = True
+    assert playback.playing is True
+    assert playback._play_pause_btn.toggled is True
+
+    playback.playing = False
+    assert playback.playing is False
+    assert playback._play_pause_btn.toggled is False
+
+    assert fired == []
+
+
 def test_playback_panel_time_logic():
     """Test time formatting and slider synchronization."""
     playback = ui.PlaybackPanel()
