@@ -147,7 +147,7 @@ def load_obj(path):
     flattened_verts = verts[faces.flatten()]
     flattened_faces = np.arange(len(flattened_verts)).reshape(-1, 3)
 
-    if uvs is not None and len(uvs) > 0 and np.all(uv_indices != -1):
+    if uvs is not None and np.all(uv_indices != -1):
         flattened_uvs = uvs[uv_indices.flatten()]
     else:
         flattened_uvs = None
@@ -264,7 +264,7 @@ def create_batched_actor(instances):
 
     verts = np.concatenate(all_verts)
     faces = np.concatenate(all_faces)
-    uvs = np.concatenate(all_uvs) if len(all_uvs) > 0 else None
+    uvs = np.concatenate(all_uvs) if len(all_uvs) == len(instances) else None
 
     tex_path = texture_path(instances[0][0])
     surf = actor.surface(verts, faces, texture=tex_path, texture_coords=uvs)
@@ -372,14 +372,19 @@ def generate_static_city():
     """
     Build the roads and buildings as batched actors and add them to the scene.
 
-    The building batches are split into chunks for culling. Each chunk and its
-    bounds are appended to ``building_chunks``, ``chunk_mins`` and ``chunk_maxs``.
+    The building batches are split into chunks for culling.
 
     Returns
     -------
-    ndarray
+    bounds : ndarray
         Bounding box ``(min_x, min_y, min_z, max_x, max_y, max_z)`` of every
         building, used to keep the drone clear of them.
+    chunks : list of Mesh
+        Batched building chunk actors added to the scene.
+    chunk_mins : list of ndarray
+        Minimum ``(x, y, z)`` corner of each chunk.
+    chunk_maxs : list of ndarray
+        Maximum ``(x, y, z)`` corner of each chunk.
     """
     road_instances = []
     building_instances = []
@@ -543,6 +548,9 @@ def generate_static_city():
         )
         grouped.setdefault(key, []).append((instance, box))
 
+    chunks = []
+    chunk_mins = []
+    chunk_maxs = []
     material = None
     for members in grouped.values():
         chunk = create_batched_actor([m[0] for m in members])
@@ -553,15 +561,14 @@ def generate_static_city():
         scene.add(chunk)
 
         boxes = np.array([m[1] for m in members])
-        building_chunks.append(chunk)
+        chunks.append(chunk)
         chunk_mins.append(boxes[:, :3].min(axis=0))
         chunk_maxs.append(boxes[:, 3:].max(axis=0))
 
-    return bounds
+    return bounds, chunks, chunk_mins, chunk_maxs
 
 
-building_chunks, chunk_mins, chunk_maxs = [], [], []
-BUILDING_BOUNDS = generate_static_city()
+BUILDING_BOUNDS, building_chunks, chunk_mins, chunk_maxs = generate_static_city()
 # Keeps chunks visible through the short gap between culling updates
 CHUNK_MARGIN = 40.0
 CHUNK_MINS = np.array(chunk_mins) - CHUNK_MARGIN
@@ -626,7 +633,7 @@ def waypoint_line(start, end, count):
     return np.asarray(start) * (1.0 - alpha) + np.asarray(end) * alpha
 
 
-def plan_route():
+def plan_route(tower):
     """
     Lay out the waypoints of the drone's route, one group per shot.
 
@@ -634,6 +641,12 @@ def plan_route():
     spiral around the colossal skyscraper, a corkscrew loop beside its roof, a
     dive into a street, a low run with a barrel roll, and a swoop back onto the
     avenue behind the hero car.
+
+    Parameters
+    ----------
+    tower : ndarray, shape (6,)
+        Bounding box ``(xmin, ymin, zmin, xmax, ymax, zmax)`` of the colossal
+        skyscraper.
 
     Returns
     -------
@@ -644,7 +657,6 @@ def plan_route():
     dict
         Named points the camera looks at or rolls around.
     """
-    tower = BUILDING_BOUNDS[-1]  # The colossal skyscraper is placed last
     centre = np.array([(tower[0] + tower[3]) / 2.0, 0.0, (tower[2] + tower[5]) / 2.0])
     top = tower[4]
     radius = max(tower[3] - tower[0], tower[5] - tower[2]) / 2.0 + 55.0
@@ -679,7 +691,7 @@ def plan_route():
     )
     loop_exit = loop_entry + np.array([30.0, 0.0, 0.0])
 
-    # Dive to street level onto the road running along X = street_x
+    # Dive to street level onto the road at X = street_x running along Z
     street_x = BLOCK_SIZE * np.round(loop_exit[0] / BLOCK_SIZE)
     street_z = BLOCK_SIZE * np.round((loop_exit[2] - 140.0) / BLOCK_SIZE)
     dive = np.array(
@@ -776,13 +788,29 @@ def lift_clear_of_buildings(path, bounds, clearance, ease_samples):
     ndarray, shape (N, 3)
         The lifted path.
     """
-    inside = (
-        (path[:, 0, None] > bounds[:, 0] - clearance)
-        & (path[:, 0, None] < bounds[:, 3] + clearance)
-        & (path[:, 2, None] > bounds[:, 2] - clearance)
-        & (path[:, 2, None] < bounds[:, 5] + clearance)
-    )
-    required = np.where(inside, bounds[:, 4] + clearance, -np.inf).max(axis=1)
+    path_min_x, path_max_x = path[:, 0].min(), path[:, 0].max()
+    path_min_z, path_max_z = path[:, 2].min(), path[:, 2].max()
+    active = bounds[
+        (bounds[:, 3] + clearance > path_min_x)
+        & (bounds[:, 0] - clearance < path_max_x)
+        & (bounds[:, 5] + clearance > path_min_z)
+        & (bounds[:, 2] - clearance < path_max_z)
+    ]
+
+    required = np.full(len(path), -np.inf, dtype=np.float64)
+    if len(active) > 0:
+        block_size = 2048
+        for start in range(0, len(path), block_size):
+            chunk = path[start : start + block_size]
+            inside = (
+                (chunk[:, 0, None] > active[:, 0] - clearance)
+                & (chunk[:, 0, None] < active[:, 3] + clearance)
+                & (chunk[:, 2, None] > active[:, 2] - clearance)
+                & (chunk[:, 2, None] < active[:, 5] + clearance)
+            )
+            required[start : start + block_size] = np.where(
+                inside, active[:, 4] + clearance, -np.inf
+            ).max(axis=1)
     lift = np.maximum(required - path[:, 1], 0.0)
 
     radius = max(1, ease_samples)
@@ -929,6 +957,19 @@ def time_route(route, duration, sample_rate):
     near_chase = grow_mask(chase, (3 * width) // 2 + 1)
 
     def speeds(scale):
+        """
+        Compute smoothed per-sample speeds along the route for ``scale``.
+
+        Parameters
+        ----------
+        scale : float
+            Multiplier applied to non-chase shot cruise speeds.
+
+        Returns
+        -------
+        ndarray, shape (N,)
+            Speed at each dense path sample.
+        """
         cruise = np.array(
             [CHASE_SPEED if s is None else s * scale for _, _, s in route]
         )
@@ -944,7 +985,7 @@ def time_route(route, duration, sample_rate):
             low = mid
         else:
             high = mid
-    if high == 10.0:
+    if np.isclose(high, 10.0) or np.isclose(low, 0.1):
         raise ValueError(f"The route cannot be flown in {duration} s.")
     step_time = seg / speeds(high)
     clock = np.concatenate([[0.0], np.cumsum(step_time)[:-1]])
@@ -1057,7 +1098,7 @@ def aim_camera(route, points, times, positions, shots, hero_wrap, sample_rate):
     return positions + look * LOOK_AHEAD, up
 
 
-ROUTE, ROUTE_POINTS = plan_route()
+ROUTE, ROUTE_POINTS = plan_route(BUILDING_BOUNDS[-1])
 CAMERA_TIMES, CAMERA_POSITIONS, CAMERA_SHOTS = time_route(
     ROUTE, ANIMATION_DURATION, SAMPLE_RATE
 )
@@ -1263,8 +1304,7 @@ def bring_ui_to_front(element):
             bring_ui_to_front(c)
 
 
-if hasattr(timeline, "playback_panel"):
-    bring_ui_to_front(timeline.playback_panel)
+bring_ui_to_front(timeline.playback_panel)
 
 
 if __name__ == "__main__":
