@@ -4,6 +4,7 @@ from scipy.ndimage import generate_binary_structure
 
 from fury.primitive import prim_tetrahedron
 from fury.utils import (
+    anisotropy_tangents,
     create_sh_basis_matrix,
     extract_surface_voxels,
     face_generation,
@@ -840,3 +841,19 @@ def test_normals_from_v_f_empty_mesh():
     res_untyped = normals_from_v_f(v, np.array([]))
     assert res_untyped.shape == (3, 3)
     assert np.all(res_untyped == 0.0)
+
+
+def test_anisotropy_tangents_pole_fallback():
+    direction = np.array([0.0, 1.0, 0.0])
+    normals = np.array([[0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+    positions = np.zeros((2, 3))
+    faces = np.zeros((1, 3), dtype=int)
+
+    tangents = anisotropy_tangents(positions, faces, normals, direction)
+
+    assert tangents.shape == (2, 4)
+    assert np.isfinite(tangents).all()
+    xyz = tangents[:, :3]
+    np.testing.assert_allclose(np.linalg.norm(xyz, axis=1), 1.0, atol=1e-6)
+    np.testing.assert_allclose(np.sum(xyz * normals, axis=1), 0.0, atol=1e-6)
+    np.testing.assert_allclose(xyz @ direction, 0.0, atol=1e-6)
