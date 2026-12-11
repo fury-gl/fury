@@ -3456,3 +3456,57 @@ def test_icon_state_needs_an_icon_key():
     """A state dictionary without an icon name is a ValueError."""
     with npt.assert_raises_regex(ValueError, "no 'icon' key"):
         ui.TexturedButton2D(states={"default": {"color": "#FF0000"}})
+
+
+def test_loader_rejects_non_string_message():
+    """The constructor and the message setter accept only a string or None."""
+    with npt.assert_raises_regex(TypeError, "message must be a string or None"):
+        ui.Loader2D(message=1)
+    loader = ui.Loader2D()
+    with npt.assert_raises_regex(TypeError, "message must be a string or None"):
+        loader.message = 1
+
+
+def test_loader_rendering_message_and_visibility(ui_context):
+    """A reusable loader dims its scene without dimming its arcs or message."""
+    scene = window.Scene(background=(0.3, 0.4, 0.2))
+    show_m = window.ShowManager(
+        scene=scene, size=(320, 240), pixel_ratio=1, window_type="offscreen"
+    )
+    try:
+        show_m.window.draw()
+        original = show_m.snapshot()
+        loader = ui.Loader2D(size=(320, 240), message="Reading\nvolume")
+        scene.add(loader)
+        show_m.window.draw()
+        initial = show_m.snapshot()
+
+        assert np.all(initial[8:20, 8:20, :3] > 0)
+        assert np.all(initial[8:20, 8:20, :3] < original[8:20, 8:20, :3])
+        text_region = initial[180:, :, :3]
+        assert np.count_nonzero(np.all(text_region > 220, axis=-1)) > 20
+        blue_pixels = (
+            (initial[..., 2] > 240) & (initial[..., 0] < 20) & (initial[..., 1] < 20)
+        )
+        blue_y, blue_x = np.nonzero(blue_pixels)
+        blue_distances = np.hypot(blue_x + 0.5 - 160, blue_y + 0.5 - 120)
+        assert blue_distances.min() > 54
+        assert 59 < blue_distances.max() < 61
+
+        loader.advance(0.25)
+        show_m.window.draw()
+        advanced = show_m.snapshot()
+        assert not np.array_equal(initial[68:173, 108:213], advanced[68:173, 108:213])
+
+        loader.message = None
+        show_m.window.draw()
+        assert loader.message == ""
+        assert not np.any(np.all(show_m.snapshot()[180:, :, :3] > 220, axis=-1))
+
+        loader.set_visibility(False)
+        loader.message = "Ready\nagain"
+        show_m.window.draw()
+        npt.assert_array_equal(show_m.snapshot(), original)
+        assert not loader.text.actor.visible
+    finally:
+        show_m.close()

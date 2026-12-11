@@ -12,6 +12,7 @@ from functools import reduce
 import logging
 import os
 import sys
+import time
 
 from PIL.Image import fromarray as image_from_array
 import numpy as np
@@ -54,7 +55,8 @@ from fury.lib import (
 )
 from fury.motion import Animation, CameraAnimation, Timeline
 from fury.optpkg import optional_package
-from fury.ui import UI, UIContext
+from fury.ui import UI, Loader2D, UIContext
+from fury.ui.context import UIContextState
 
 cv2, have_cv2, _ = optional_package(
     "cv2",
@@ -605,7 +607,7 @@ def update_viewports(screens, screen_bbs):
         update_camera(screen.camera, size=screen.size, target=screen.scene)
 
 
-def render_screens(renderer, screens, *, stats=None, is_dirty=False):
+def render_screens(renderer, screens, *, stats=None, is_dirty=False, overlay=None):
     """
     Render multiple screens within a single renderer update cycle.
 
@@ -619,6 +621,8 @@ def render_screens(renderer, screens, *, stats=None, is_dirty=False):
         Stats helper to display FPS overlay.
     is_dirty : bool, optional
         If True, triggers layout recalculations for UI elements.
+    overlay : Scene, optional
+        Full-canvas UI scene drawn above the screens and FPS stats.
     """
     if stats is not None:
         stats.start()
@@ -638,6 +642,9 @@ def render_screens(renderer, screens, *, stats=None, is_dirty=False):
     if stats is not None:
         stats.stop()
         stats.render(flush=False)
+
+    if overlay is not None:
+        renderer.render(overlay.ui_scene, overlay.ui_camera, flush=False)
 
     renderer.flush()
 
@@ -803,6 +810,7 @@ class ShowManager:
         self._window_type = self._setup_window(window_type)
         self._is_dragging = False
         self._drag_target = None
+        self._ui_state = UIContextState()
 
         if renderer is None:
             renderer = Renderer(self.window)
@@ -837,13 +845,206 @@ class ShowManager:
         self._stats = None
         self._stats_initialized = False
 
+        self._loader = None
+        self._loader_scene = None
+        self._loader_callback_name = None
+        self._loader_generation = 0
+        self._loader_last_time = None
+        self._loader_controller_states = None
+        self._pointer_resync_pending = False
+        self.window.add_event_handler(
+            self._handle_canvas_event,
+            "pointer_down",
+            "pointer_up",
+            "pointer_move",
+            "pointer_enter",
+            "pointer_leave",
+            "double_click",
+            "wheel",
+            "key_down",
+            "key_up",
+            "char",
+            "close",
+            order=-100,
+        )
+        # After modal blocking (-100) and ImGui capture (-99), before pygfx (0).
+        self.window.add_event_handler(
+            self._resync_pointer_target, "pointer_move", "pointer_down", order=-1
+        )
         self._imgui = None
         if imgui:
             self.enable_imgui(imgui_draw_function=imgui_draw_function)
 
-        self.enable_events = enable_events
+        self.set_enable_events(enable_events)
         self._on_resize = lambda _size: None
         self._resize(self._size)
+
+    def show_loader(self, *, message=None):
+        """
+        Show one modal loader over the entire canvas.
+
+        Parameters
+        ----------
+        message : str or None
+            Text beneath the spinner. None clears any previous message.
+
+        Raises
+        ------
+        TypeError
+            If `message` is not a string or None.
+        RuntimeError
+            If the canvas is closed.
+
+        Notes
+        -----
+        The loader spins only while the event loop runs, so application work
+        must yield to it. Mouse and keyboard input is ignored until
+        :meth:`hide_loader` is called. Calling this again only changes the
+        message. ImGui output is hidden while the loader is visible.
+        """
+        if self.window.get_closed():
+            raise RuntimeError("cannot show loader on a closed canvas")
+        size = self._get_canvas_size() or tuple(max(1, value) for value in self.size)
+        UIContext.activate(self._ui_state)
+        UIContext.canvas_size = size
+        if self._loader is None:
+            self._loader = Loader2D(size=size, message=message)
+            self._loader_scene = Scene()
+            self._loader_scene.add(self._loader)
+        else:
+            self._loader.message = message
+        if self._loader_callback_name is not None:
+            self.render()
+            return
+
+        self._loader_generation += 1
+        name = f"_fury_loader_{id(self)}_{self._loader_generation}"
+        while name in self.callbacks:
+            self._loader_generation += 1
+            name = f"_fury_loader_{id(self)}_{self._loader_generation}"
+        self._loader_callback_name = name
+        if self._is_dragging:
+            # The blocked pointer-up cannot re-enable controllers after the loader.
+            self._toggle_screen_controllers(disable=False)
+        self._loader_controller_states = [
+            (screen.controller, screen.controller.enabled) for screen in self.screens
+        ]
+        for controller, _ in self._loader_controller_states:
+            controller.enabled = False
+        try:
+            self._reset_interaction_state()
+            self._loader_last_time = time.perf_counter()
+            self.register_callback(
+                self._update_loader, time=1 / 60, repeat=True, name=name
+            )
+        except Exception:
+            self._stop_loader(redraw=False)
+            raise
+        self._loader.set_visibility(True)
+        self.render()
+
+    def hide_loader(self):
+        """Hide the loader and restore the saved controller states."""
+        self._stop_loader(redraw=True)
+
+    def _get_canvas_size(self):
+        """
+        Return the renderer's logical size once the canvas has an area.
+
+        Returns
+        -------
+        tuple or None
+            Width and height in logical pixels, or None for an empty canvas.
+        """
+        size = self.renderer.logical_size
+        return size if all(value > 0 for value in size) else None
+
+    def _stop_loader(self, *, redraw=False):
+        """
+        Stop loader animation and restore the saved controller states.
+
+        Parameters
+        ----------
+        redraw : bool, optional
+            Request a frame after cleanup if the canvas is still open.
+        """
+        name = self._loader_callback_name
+        if name is None:
+            return
+        self._loader_callback_name = None
+        self.cancel_callback(name)
+        self._loader.set_visibility(False)
+        for controller, enabled in self._loader_controller_states:
+            controller.enabled = enabled
+        self._loader_controller_states = None
+        self._loader_last_time = None
+        if redraw and not self.window.get_closed():
+            self.render()
+
+    def _update_loader(self):
+        """Advance the active loader using elapsed time and request a frame."""
+        if self._loader_callback_name is None:
+            return
+        if self.window.get_closed():
+            self._stop_loader(redraw=False)
+            return
+        now = time.perf_counter()
+        self._loader.advance(now - self._loader_last_time)
+        self._loader_last_time = now
+        self.render()
+
+    def _reset_interaction_state(self):
+        """Release held input and mark the pointer target stale; keep focus."""
+        UIContext.activate(self._ui_state)
+        self._repeat_key_event = None
+        self._is_dragging = False
+        self._drag_target = None
+        self._pointer_resync_pending = True
+        for screen in self.screens:
+            pending = list(screen.scene.ui_elements)
+            while pending:
+                element = pending.pop()
+                element.reset_interaction_state()
+                pending.extend(element._children)
+        if self._imgui is not None:
+            io = self._imgui.backend.io
+            io.clear_events_queue()
+            io.clear_input_keys()
+            io.clear_input_mouse()
+
+    def _handle_canvas_event(self, event):
+        """
+        Block disabled or modal canvas input and clean up the loader on close.
+
+        Parameters
+        ----------
+        event : dict
+            Raw input or close event supplied by the canvas.
+        """
+        if event["event_type"] == "close":
+            # A closing (possibly garbage-collected) window must not become active.
+            self._stop_loader(redraw=False)
+            return
+        UIContext.activate(self._ui_state)
+        if not self.enable_events or self._loader_callback_name is not None:
+            event["stop_propagation"] = True
+
+    def _resync_pointer_target(self, event):
+        """
+        Re-pick the pointer target before the first accepted press after a reset.
+
+        Parameters
+        ----------
+        event : dict
+            Accepted pointer move or press supplied by the canvas.
+        """
+        if not self._pointer_resync_pending:
+            return
+        self._pointer_resync_pending = False
+        if event["event_type"] == "pointer_down":
+            self.renderer.convert_event(
+                {**event, "event_type": "pointer_move", "button": 0, "buttons": ()}
+            )
 
     def _handle_drag(self, event):
         """
@@ -884,6 +1085,8 @@ class ShowManager:
         event : PointerEvent
             The PyGfx pointer event object.
         """
+        if not self.enable_events or self._loader_callback_name is not None:
+            return
         if event.type == EventType.POINTER_DOWN:
             self._is_dragging = True
             self._drag_target = event.target
@@ -908,11 +1111,17 @@ class ShowManager:
         event : KeyboardEvent
             The PyGfx keyboard event object.
         """
-        if not UIContext.active_ui:
+        if (
+            not self.enable_events
+            or self._loader_callback_name is not None
+            or not UIContext.active_ui
+        ):
             return
 
         if event.type == EventType.KEY_DOWN:
             UIContext.active_ui.on_key_press(event)
+            if not self.enable_events or self._loader_callback_name is not None:
+                return
 
             self._repeat_key_event = event
             call_later(0.6, self._do_key_repeat, event)
@@ -934,6 +1143,8 @@ class ShowManager:
         """
         if getattr(self, "_repeat_key_event", None) is not target_event:
             return
+
+        UIContext.activate(self._ui_state)
 
         if not UIContext.active_ui:
             self._repeat_key_event = None
@@ -1065,6 +1276,7 @@ class ShowManager:
         size : tuple
             The size (width, height) of the window in pixels.
         """
+        UIContext.activate(self._ui_state)
         self._on_resize(size)
         UIContext.canvas_size = size
         update_viewports(
@@ -1094,11 +1306,27 @@ class ShowManager:
         if name not in self._callbacks:
             return
 
+        UIContext.activate(self._ui_state)
+
         if self._is_qt:
             qcall_later(time, self._on_repeat_callback, *args)
         else:
             call_later(time, self._on_repeat_callback, *args)
         func(*args[3:])
+
+    def _run_callback(self, func, *args):
+        """
+        Run a one-shot callback with this manager's UI state active.
+
+        Parameters
+        ----------
+        func : callable
+            The function to be called.
+        *args : tuple
+            Arguments to pass to the function.
+        """
+        UIContext.activate(self._ui_state)
+        func(*args)
 
     def register_callback(self, func, time, repeat, name, *args):
         """
@@ -1135,9 +1363,9 @@ class ShowManager:
                 call_later(time, self._on_repeat_callback, *args)
         else:
             if self._is_qt:
-                qcall_later(time, func, *args)
+                qcall_later(time, self._run_callback, func, *args)
             else:
-                call_later(time, func, *args)
+                call_later(time, self._run_callback, func, *args)
 
     def cancel_callback(self, name):
         """
@@ -1811,14 +2039,24 @@ class ShowManager:
         ----------
         value : bool
             Set to True to enable events, False to disable them.
+
+        Notes
+        -----
+        Input is gated at the canvas boundary without changing renderer event
+        registration. Resize and close events remain enabled. A visible loader
+        keeps input blocked until it is hidden.
         """
         self.enable_events = value
-        if value:
-            self.renderer.enable_events()
-        else:
-            self.renderer.disable_events()
-        for s in self.screens:
-            s.controller.enabled = value
+        if not value:
+            self._reset_interaction_state()
+        if self._loader_callback_name is not None:
+            self._loader_controller_states = [
+                (controller, value) for controller, _ in self._loader_controller_states
+            ]
+        for screen in self.screens:
+            screen.controller.enabled = (
+                value if self._loader_callback_name is None else False
+            )
 
     def get_fps(self):
         """
@@ -2034,12 +2272,27 @@ class ShowManager:
             self._stats = Stats(self.renderer)
             self._stats_initialized = True
 
+        UIContext.activate(self._ui_state)
         self._frame_count += 1
         update_layout = True if self._frame_count == 2 else False
+        size = self._get_canvas_size()
+        if size is not None:
+            UIContext.canvas_size = size
+        overlay = None
+        if self._loader_callback_name is not None and size is not None:
+            if not np.array_equal(self._loader._get_size(), size):
+                self._loader.resize(size)
+            self._loader.update_layout()
+            overlay = self._loader_scene
         render_screens(
-            self.renderer, self.screens, stats=self._stats, is_dirty=update_layout
+            self.renderer,
+            self.screens,
+            stats=self._stats,
+            is_dirty=update_layout,
+            overlay=overlay,
         )
-        self._imgui and self._imgui.render()
+        if self._imgui is not None and self._loader_callback_name is None:
+            self._imgui.render()
         self.window.request_draw()
 
     def _draw_canvas(self):
@@ -2097,6 +2350,7 @@ class ShowManager:
         """
         Close the rendering window and terminate the application if necessary.
         """
+        self._stop_loader(redraw=False)
         self.window.close()
 
 
