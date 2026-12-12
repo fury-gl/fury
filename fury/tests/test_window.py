@@ -1050,6 +1050,18 @@ def test_analyze_snapshot(tmpdir):
     assert report.labels.shape == (20, 20)
     assert not report.colors_found
 
+    # Top-left pixel is red, so it is not the real (white) background.
+    bg_img = np.full((20, 20, 3), 255, dtype=np.uint8)
+    bg_img[0:2, 0:2] = [255, 0, 0]
+    bg_img[10:15, 10:15] = [0, 255, 0]
+    assert analyze_snapshot(bg_img).objects == 1
+    assert analyze_snapshot(bg_img, bg_color=(255, 255, 255)).objects == 2
+
+    # These colors have equal luma only with a blue weight of 0.144, not 0.114.
+    luma_img = np.full((20, 20, 3), 100, dtype=np.uint8)
+    luma_img[5:10, 5:10] = [101, 99, 102]
+    assert analyze_snapshot(luma_img).objects == 1
+
     # Test 2: Find specific colors
     report = analyze_snapshot(
         img, colors=[(255, 0, 0), (0, 0, 255)], find_objects=False
