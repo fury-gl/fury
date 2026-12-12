@@ -29,6 +29,7 @@ __all__ = [
     "PlaybackPanel",
     "Card2D",
     "SpinBox",
+    "ColorPicker",
     "UI",
     #     "cal_bounding_box_2d",
     #     "check_overflow",
@@ -54,6 +55,7 @@ from .core import UI, Anchor, Disk2D, Rectangle2D, RoundedRectangle2D, TextBlock
 from .elements import (
     Card2D,
     Checkbox,
+    ColorPicker,
     ComboBox2D,
     Icon2D,
     LineDoubleSlider2D,

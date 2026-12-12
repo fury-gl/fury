@@ -31,6 +31,7 @@ def list_box_item():
 # The full set of UI elements keyed by id. Each value is a factory that builds
 # a fresh element (with real inputs) on every call.
 ELEMENT_FACTORIES = {
+    "color_picker": lambda: ui.ColorPicker(position=(100, 100), side=200),
     "textured_button_2d": lambda: ui.TexturedButton2D(
         states={"default": icon("play.png")},
         position=(100, 100),

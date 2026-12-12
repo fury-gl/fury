@@ -19,6 +19,7 @@ __all__ = [
     "PlaybackPanel",
     "Card2D",
     "SpinBox",
+    "ColorPicker",
 ]
 
 
@@ -30,7 +31,7 @@ import warnings
 from PIL import UnidentifiedImageError
 import numpy as np
 
-from fury.colormap import normalize_colors
+from fury.colormap import hsv2rgb, normalize_colors, rgb2hsv
 from fury.data import read_viz_icons
 from fury.io import get_extension, load_image, load_image_texture
 from fury.lib import EventType, Texture
@@ -5508,3 +5509,258 @@ class SpinBox(UI):
         """
         self.value = self.validate_value(self.textbox._message)
         self.on_change(self)
+
+
+class ColorPicker(UI):
+    """
+    A color picker with a hue bar and a saturation/value square.
+
+    Changing the hue re-bakes the square on the CPU (about 6 ms at
+    ``side=200``, growing with ``side**2``).
+
+    Parameters
+    ----------
+    position : (float, float), optional
+        Absolute coordinates (x, y) of the top-left corner.
+    side : int, optional
+        Side in pixels of the saturation/value square and height of the bar.
+    bar_width : int, optional
+        Width in pixels of the hue bar.
+    gap : int, optional
+        Space in pixels between the square and the bar.
+    handle_radius : int, optional
+        Outer radius in pixels of the handles, whose ring is 2 pixels thick.
+    initial_color : str, tuple, list or ndarray, optional
+        A hex string ("#FF0000"), RGB in [0, 1], or RGB in [0, 255].
+    z_order : int, optional
+        Stacking priority.
+
+    Attributes
+    ----------
+    sv_plane : ImageContainer2D
+        The saturation/value square.
+    hue_plane : ImageContainer2D
+        The hue bar.
+    sv_handle, hue_handle : Disk2D
+        Markers on the square and on the bar.
+    on_change : callable
+        Called with the picker whenever the color changes.
+    """
+
+    # Below 1 so the color picked at the bottom of the bar reads back as the
+    # same hue instead of wrapping to 0.
+    MAX_HUE = 1 - 1e-9
+
+    def __init__(
+        self,
+        *,
+        position=(0, 0),
+        side=200,
+        bar_width=20,
+        gap=10,
+        handle_radius=8,
+        initial_color=(1, 0, 0),
+        z_order=0,
+    ):
+        """Initialize the picker."""
+        self._side = int(side)
+        self._bar_width = int(bar_width)
+        self._gap = int(gap)
+        self._handle_radius = handle_radius
+        self._ramp = (np.arange(self._side) + 0.5) / self._side
+        self._hsv = np.array([0.0, 1.0, 1.0])
+        self._hsv = self._to_hsv(initial_color)
+        self.on_change = lambda picker: None
+        super().__init__(position=position, z_order=z_order)
+
+    def _setup(self):
+        """Create the planes and handles."""
+        side = self._side
+        ones = np.ones(side)
+        bar = hsv2rgb(np.stack([self._ramp, ones, ones], axis=-1))
+        self.hue_plane = ImageContainer2D(
+            bar[:, None, :].astype(np.float32), size=(self._bar_width, side)
+        )
+        self._baked_hue = self._hsv[0]
+        self.sv_plane = ImageContainer2D(
+            self._square_image(self._baked_hue), size=(side, side)
+        )
+        radius = self._handle_radius
+        self.sv_handle = Disk2D(outer_radius=radius, inner_radius=radius - 2)
+        self.hue_handle = Disk2D(outer_radius=radius, inner_radius=radius - 2)
+
+        for plane, handle, callback in (
+            (self.sv_plane, self.sv_handle, self._drag_sv),
+            (self.hue_plane, self.hue_handle, self._drag_hue),
+        ):
+            for part in (plane, handle):
+                part.on_left_mouse_button_pressed = callback
+                part.on_left_mouse_button_dragged = callback
+
+        self._children.extend(
+            [self.sv_plane, self.hue_plane, self.sv_handle, self.hue_handle]
+        )
+
+    def _get_actors(self):
+        """
+        Get the actors composing this UI component.
+
+        Returns
+        -------
+        list
+            Empty, the children hold the actors.
+        """
+        return []
+
+    def _get_size(self):
+        """
+        Get the size of the picker.
+
+        Returns
+        -------
+        ndarray
+            Width and height in pixels.
+        """
+        return np.array([self._side + self._gap + self._bar_width, self._side])
+
+    def _update_actors_position(self):
+        """Place every part of the picker, the handles above the planes."""
+        for plane in (self.sv_plane, self.hue_plane):
+            plane.z_order = self.z_order
+        for handle in (self.sv_handle, self.hue_handle):
+            handle.z_order = self.z_order + 1
+
+        origin = self.get_position(x_anchor=Anchor.LEFT, y_anchor=Anchor.TOP)
+        self.sv_plane.set_position(origin)
+        self.hue_plane.set_position(origin + [self._side + self._gap, 0])
+        self._refresh()
+
+    @property
+    def hsv(self):
+        """
+        Get the hue, saturation and value of the color.
+
+        Returns
+        -------
+        tuple of float
+            Hue, saturation and value in [0, 1].
+        """
+        return tuple(float(c) for c in self._hsv)
+
+    @property
+    def color(self):
+        """
+        Get the color.
+
+        Returns
+        -------
+        tuple of float
+            RGB in [0, 1].
+        """
+        return tuple(float(c) for c in hsv2rgb(self._hsv))
+
+    @color.setter
+    def color(self, color):
+        """
+        Set the color and notify ``on_change``.
+
+        Parameters
+        ----------
+        color : str, tuple, list or ndarray
+            A hex string ("#FF0000"), RGB in [0, 1], or RGB in [0, 255]. The
+            hue is kept for colors that have none (black, white, grays).
+        """
+        self._hsv = self._to_hsv(color)
+        self._changed()
+
+    def _to_hsv(self, color):
+        """
+        Convert a color to HSV, keeping the current hue for black and grays.
+
+        Parameters
+        ----------
+        color : str, tuple, list or ndarray
+            A hex string, RGB in [0, 1], or RGB in [0, 255].
+
+        Returns
+        -------
+        ndarray
+            Hue, saturation and value in [0, 1].
+        """
+        rgb = normalize_colors(color)[0][:3].astype(float)
+        hsv = np.asarray(rgb2hsv(rgb), dtype=float)
+        if hsv[1] == 0 or hsv[2] == 0:
+            hsv[0] = self._hsv[0]
+        return hsv
+
+    def _square_image(self, hue):
+        """
+        Get the saturation/value square of a hue.
+
+        Parameters
+        ----------
+        hue : float
+            Hue in [0, 1].
+
+        Returns
+        -------
+        ndarray
+            Float32 RGB image of shape (side, side, 3).
+        """
+        s, v = np.meshgrid(self._ramp, self._ramp[::-1])
+        hsv = np.stack([np.full_like(s, hue), s, v], axis=-1)
+        return hsv2rgb(hsv).astype(np.float32)
+
+    def _changed(self):
+        """Refresh the picker and notify ``on_change``."""
+        self._refresh()
+        self.on_change(self)
+
+    def _refresh(self):
+        """Re-bake the square if the hue changed and move the handles."""
+        hue = self._hsv[0]
+        if hue != self._baked_hue:
+            self.sv_plane.set_img(self._square_image(hue))
+            self._baked_hue = hue
+
+        s, v = self._hsv[1:]
+        left, top = self.sv_plane.get_position()
+        self.sv_handle.set_position(
+            (left + s * self._side, top + (1 - v) * self._side),
+            x_anchor=Anchor.CENTER,
+            y_anchor=Anchor.CENTER,
+        )
+        left, top = self.hue_plane.get_position()
+        self.hue_handle.set_position(
+            (left + self._bar_width / 2, top + hue * self._side),
+            x_anchor=Anchor.CENTER,
+            y_anchor=Anchor.CENTER,
+        )
+
+    def _drag_sv(self, event):
+        """
+        Set saturation and value from a pointer event.
+
+        Parameters
+        ----------
+        event : PointerEvent
+            The pointer event.
+        """
+        left, top = self.sv_plane.get_position()
+        s = (event.x - left) / self._side
+        v = 1 - (event.y - top) / self._side
+        self._hsv[1:] = np.clip([s, v], 0, 1)
+        self._changed()
+
+    def _drag_hue(self, event):
+        """
+        Set the hue from a pointer event.
+
+        Parameters
+        ----------
+        event : PointerEvent
+            The pointer event.
+        """
+        top = self.hue_plane.get_position()[1]
+        self._hsv[0] = np.clip((event.y - top) / self._side, 0, self.MAX_HUE)
+        self._changed()
