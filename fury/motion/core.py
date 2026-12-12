@@ -964,7 +964,7 @@ class Animation:
 
         timeline = self.timeline
         for child_animation in animations:
-            child_animation._parent_animation = self
+            child_animation.parent_animation = self
             child_animation._set_record_callback(self._record_callback)
             child_animation.update_motion_path()
             self._animations.append(child_animation)
@@ -1102,7 +1102,12 @@ class Animation:
         return self._static_actors
 
     def remove_animations(self):
-        """Remove all child Animations from the Animation."""
+        """
+        Remove all child Animations from this Animation.
+
+        Detach each child from this Animation and its Timeline. Update this
+        Animation's duration and, if present, the Timeline's duration.
+        """
         timeline = self.timeline
         for animation in self._animations:
             animation.parent_animation = None

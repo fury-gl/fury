@@ -94,6 +94,26 @@ def test_timeline_add_child_animations_as_batch():
     assert timeline.duration == 12
 
 
+def test_timeline_add_nested_child_animation_lists():
+    parent = Animation()
+    timeline = Timeline(animations=parent)
+    c1, c2, c3 = Animation(), Animation(), Animation()
+    c1.set_position(0, [0, 0, 0])
+    c1.set_position(3, [1, 1, 1])
+    c2.set_position(0, [0, 0, 0])
+    c2.set_position(5, [1, 1, 1])
+    c3.set_position(0, [0, 0, 0])
+    c3.set_position(2, [1, 1, 1])
+
+    parent.add_child_animation([[c1, [c2]], c3])
+
+    assert parent.child_animations == [c1, c2, c3]
+    assert all(child.timeline is timeline for child in [c1, c2, c3])
+    assert [child.duration for child in [c1, c2, c3]] == [3, 5, 2]
+    assert parent.duration == 5
+    assert timeline.duration == 5
+
+
 def test_grandchild_added_after_parent_timeline_updates_duration():
     root = Animation()
     timeline = Timeline(animations=root)
