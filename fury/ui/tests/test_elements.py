@@ -5,12 +5,15 @@ import warnings
 
 import numpy as np
 import numpy.testing as npt
+import pytest
 
 from fury import ui, window
+from fury.colormap import hsv2rgb, rgb2hsv
 from fury.data import DATA_DIR, read_viz_icons
 from fury.io import load_image, save_image
-from fury.lib import KeyboardEvent
+from fury.lib import KeyboardEvent, PointerEvent
 from fury.testing import VisualTest
+from fury.ui.context import UIContext
 from fury.ui.helpers import Anchor
 
 
@@ -3456,3 +3459,230 @@ def test_icon_state_needs_an_icon_key():
     """A state dictionary without an icon name is a ValueError."""
     with npt.assert_raises_regex(ValueError, "no 'icon' key"):
         ui.TexturedButton2D(states={"default": {"color": "#FF0000"}})
+
+
+CENTER = {"x_anchor": Anchor.CENTER, "y_anchor": Anchor.CENTER}
+
+
+def _press(element, x, y):
+    element.mouse_button_down_callback(
+        PointerEvent(type="pointer_down", x=x, y=y, button=1, buttons=(1,))
+    )
+
+
+def _drag(element, x, y):
+    element.mouse_move_callback(
+        PointerEvent(type="pointer_drag", x=x, y=y, button=1, buttons=(1,))
+    )
+
+
+def _render(element):
+    scene = window.Scene()
+    scene.add(element)
+    return window.snapshot(scene=scene, fname=None, return_array=True)
+
+
+def _pixel(image, point):
+    scale = image.shape[1] / UIContext.canvas_size[0]
+    x, y = (int(round(c * scale)) for c in point)
+    return image[y, x, :3].astype(float)
+
+
+def _expected(hsv):
+    return np.asarray(hsv2rgb(np.asarray(hsv, dtype=float))) * 255
+
+
+def _plane_point(plane, s, v):
+    left, top = plane.get_position()
+    width, height = plane.size
+    return left + s * width, top + (1 - v) * height
+
+
+def _picker(**kwargs):
+    return ui.ColorPicker(position=(100, 100), side=200, bar_width=20, **kwargs)
+
+
+def test_initial_color():
+    npt.assert_allclose(_picker().color, (1, 0, 0), atol=1e-6)
+    npt.assert_allclose(
+        _picker(initial_color="#336699").color, (0.2, 0.4, 0.6), atol=1e-6
+    )
+
+
+def test_color_setter_round_trips_and_notifies_once():
+    picker = _picker()
+    calls = []
+    picker.on_change = calls.append
+    picker.color = (0.1, 0.5, 0.9)
+    npt.assert_allclose(picker.color, (0.1, 0.5, 0.9), atol=1e-6)
+    npt.assert_allclose(picker.hsv, rgb2hsv(np.array([0.1, 0.5, 0.9])), atol=1e-6)
+    assert calls == [picker]
+
+
+def test_color_accepts_rgb_in_0_255():
+    picker = _picker()
+    picker.color = (255, 128, 0)
+    npt.assert_allclose(picker.color, (1, 128 / 255, 0), atol=1e-6)
+
+
+def test_gray_and_black_keep_hue():
+    picker = _picker()
+    picker.color = hsv2rgb(np.array([2 / 3, 1.0, 1.0]))
+    picker.color = (0.5, 0.5, 0.5)
+    npt.assert_allclose(picker.hsv[0], 2 / 3, atol=1e-6)
+    npt.assert_allclose(picker.hsv[1], 0, atol=1e-6)
+    picker.color = (0, 0, 0)
+    npt.assert_allclose(picker.hsv[0], 2 / 3, atol=1e-6)
+    npt.assert_allclose(picker.hsv[2], 0, atol=1e-6)
+
+
+def test_sv_press_and_clamped_drag():
+    picker = _picker()
+    calls = []
+    picker.on_change = calls.append
+    hue = picker.hsv[0]
+
+    _press(picker.sv_plane, *_plane_point(picker.sv_plane, 0.25, 0.75))
+    npt.assert_allclose(picker.hsv, (hue, 0.25, 0.75), atol=1e-6)
+
+    left, top = picker.sv_plane.get_position()
+    width, height = picker.sv_plane.size
+    _drag(picker.sv_plane, left + width + 500, top + height + 500)
+    npt.assert_allclose(picker.hsv, (hue, 1, 0), atol=1e-6)
+    _drag(picker.sv_plane, left - 500, top - 500)
+    npt.assert_allclose(picker.hsv, (hue, 0, 1), atol=1e-6)
+    assert len(calls) == 3
+
+
+def test_handle_drag_edits_like_plane():
+    picker = _picker()
+    _press(picker.sv_handle, *picker.sv_handle.get_position(**CENTER))
+    _drag(picker.sv_handle, *_plane_point(picker.sv_plane, 0.5, 0.5))
+    npt.assert_allclose(picker.hsv[1:], (0.5, 0.5), atol=1e-6)
+
+
+def test_bar_press_sets_hue():
+    picker = _picker()
+    left, top = picker.hue_plane.get_position()
+    width, height = picker.hue_plane.size
+    _press(picker.hue_plane, left + width / 2, top + 0.5 * height)
+    npt.assert_allclose(picker.hsv, (0.5, 1, 1), atol=1e-6)
+    _drag(picker.hue_plane, left + 3, top + 10_000)
+    npt.assert_allclose(picker.color, (1, 0, 0), atol=1e-6)
+
+
+def test_hue_handle_drag_sets_hue():
+    picker = _picker()
+    calls = []
+    picker.on_change = calls.append
+    left, top = picker.hue_plane.get_position()
+    height = picker.hue_plane.size[1]
+    _press(picker.hue_handle, *picker.hue_handle.get_position(**CENTER))
+    _drag(picker.hue_handle, left, top + 0.25 * height)
+    npt.assert_allclose(picker.hsv, (0.25, 1, 1), atol=1e-6)
+    assert calls == [picker, picker]
+
+
+def test_hue_at_bottom_of_bar_keeps_its_handle():
+    picker = _picker()
+    left, top = picker.hue_plane.get_position()
+    _press(picker.hue_plane, left, top)
+    _drag(picker.hue_plane, left, top + 10_000)
+    bottom = picker.hue_handle.get_position(**CENTER)
+    assert bottom[1] > top + 0.999 * picker.hue_plane.size[1]
+    picker.color = picker.color
+    npt.assert_allclose(picker.hue_handle.get_position(**CENTER), bottom, atol=1e-3)
+
+
+def test_handles_follow_state():
+    picker = _picker()
+    picker.color = hsv2rgb(np.array([0.25, 0.5, 0.5]))
+    npt.assert_allclose(
+        picker.sv_handle.get_position(**CENTER),
+        _plane_point(picker.sv_plane, 0.5, 0.5),
+    )
+    left, top = picker.hue_plane.get_position()
+    width, height = picker.hue_plane.size
+    npt.assert_allclose(
+        picker.hue_handle.get_position(**CENTER),
+        (left + width / 2, top + 0.25 * height),
+    )
+
+
+def test_gradients_render_expected_colors():
+    picker = _picker()
+    hue = 2 / 3
+    picker.color = hsv2rgb(np.array([hue, 1.0, 1.0]))
+    image = _render(picker)
+
+    for s, v in ((0.75, 0.25), (0.1, 0.9), (0.9, 0.9)):
+        point = _plane_point(picker.sv_plane, s, v)
+        npt.assert_allclose(_pixel(image, point), _expected([hue, s, v]), atol=4)
+
+    left, top = picker.hue_plane.get_position()
+    width, height = picker.hue_plane.size
+    for fraction in (0.1, 0.5, 0.9):
+        point = (left + width / 2, top + fraction * height)
+        npt.assert_allclose(_pixel(image, point), _expected([fraction, 1, 1]), atol=4)
+
+
+def test_hue_change_recolors_square():
+    picker = _picker()
+    point = _plane_point(picker.sv_plane, 0.9, 0.9)
+    before = _pixel(_render(picker), point)
+    picker.color = hsv2rgb(np.array([0.5, 1.0, 1.0]))
+    after = _pixel(_render(picker), point)
+    npt.assert_allclose(before, _expected([0, 0.9, 0.9]), atol=4)
+    npt.assert_allclose(after, _expected([0.5, 0.9, 0.9]), atol=4)
+
+
+def test_size_covers_children():
+    picker = _picker()
+    left, top = picker.get_position()
+    width, height = picker.size
+    for part in (picker.sv_plane, picker.hue_plane):
+        x, y = part.get_position(x_anchor=Anchor.RIGHT, y_anchor=Anchor.BOTTOM)
+        assert x <= left + width + 1e-6
+        assert y <= top + height + 1e-6
+
+
+@pytest.mark.parametrize("z_order", [0, 5])
+def test_handles_stay_above_planes(z_order):
+    picker = _picker(z_order=z_order)
+    picker.z_order = z_order + 3
+    picker.set_position((120, 130))
+    planes = (picker.sv_plane, picker.hue_plane)
+    handles = (picker.sv_handle, picker.hue_handle)
+    for plane in planes:
+        assert plane.z_order == z_order + 3
+        for handle in handles:
+            assert handle.z_order > plane.z_order
+            assert handle.actor.render_order > plane.actor.render_order
+
+
+def test_gap_and_handle_radius():
+    picker = _picker(gap=30, handle_radius=12)
+    sv_right = picker.sv_plane.get_position(x_anchor=Anchor.RIGHT)[0]
+    assert picker.hue_plane.get_position()[0] == sv_right + 30
+    assert picker.size[0] == 200 + 30 + 20
+    assert picker.sv_handle.outer_radius == 12
+    assert picker.hue_handle.inner_radius == 10
+
+
+def test_set_visibility_hides_every_part():
+    picker = _picker()
+    parts = (picker.sv_plane, picker.hue_plane, picker.sv_handle, picker.hue_handle)
+    picker.set_visibility(False)
+    assert not any(actor.visible for part in parts for actor in part.actors)
+    picker.set_visibility(True)
+    assert all(actor.visible for part in parts for actor in part.actors)
+
+
+def test_moving_picker_moves_handles():
+    picker = _picker()
+    picker.color = hsv2rgb(np.array([0.3, 0.6, 0.7]))
+    before = np.asarray(picker.sv_handle.get_position(**CENTER))
+    picker.set_position((300, 250))
+    npt.assert_allclose(
+        picker.sv_handle.get_position(**CENTER), before + [200, 150], atol=1e-6
+    )
