@@ -799,6 +799,27 @@ enforced across ``fury`` by ``tools/check_pep3102.py`` in the pre-commit hooks.
    ``func_args`` rows positionally, so ``prim_superquadric`` must be wrapped,
    for example ``lambda roundness=(1, 1): prim_superquadric(roundness=roundness)``.
 
+20. ``fury.actor.axes`` Labels
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+**Summary**
+
+``fury.actor.axes`` now draws a camera-facing X, Y and Z label at the
+tip of each arrow, in the arrow's color. The labels are children of the
+returned actor. Scenes that call ``axes()`` show them by default.
+
+.. code-block:: python
+
+   # FURY 2.1.0
+   axes_actor = actor.axes()
+
+   # FURY master
+   axes_actor = actor.axes()                   # labeled X, Y, Z
+   axes_actor = actor.axes(labels=None)        # previous look
+   axes_actor = actor.axes(labels=("a", "b", "c"))
+
+**Action**: pass ``labels=None`` to keep the unlabeled axes.
+
 Dependency Changes
 ~~~~~~~~~~~~~~~~~~
 

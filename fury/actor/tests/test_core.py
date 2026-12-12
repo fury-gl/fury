@@ -212,6 +212,46 @@ def test_axes():
     scene.remove(axes_actor)
 
 
+def test_axes_labels_default_follow_camera_and_axis_color():
+    scale = (2.0, 3.0, 4.0)
+    axes_actor = actor.axes(scale=scale)
+
+    labels = axes_actor.children
+    assert len(labels) == 3
+    for label, axis, length, color in zip(
+        labels, np.eye(3), scale, np.eye(3), strict=True
+    ):
+        assert isinstance(label, Text)
+        assert label.screen_space
+        position = np.asarray(label.local.position)
+        assert np.dot(position, axis) > length
+        np.testing.assert_allclose(position - np.dot(position, axis) * axis, 0)
+        np.testing.assert_allclose(label.material.color.rgb, color, atol=1e-6)
+
+
+def test_axes_labels_none_has_no_children():
+    assert len(actor.axes(labels=None).children) == 0
+
+
+def test_axes_labels_wrong_length_raises():
+    with pytest.raises(ValueError, match="labels must contain 3 strings"):
+        actor.axes(labels=("X", "Y"))
+
+
+@pytest.mark.parametrize("labels, expected", [(("X", "Y", "Z"), 1), (None, 0)])
+def test_axes_labels_are_drawn(labels, expected):
+    scene = window.Scene()
+    scene.add(actor.axes(labels=labels))
+    arr = window.snapshot(scene=scene, fname=None, return_array=True)[..., :3]
+
+    # Text is unlit, so only labels reach a fully saturated pure channel;
+    # the Phong-shaded arrows never do.
+    for channel in range(3):
+        others = np.delete(arr, channel, axis=-1)
+        pure = (arr[..., channel] >= 250) & (others.max(axis=-1) <= 5)
+        assert (pure.sum() > 0) == bool(expected)
+
+
 def test_actor_from_primitive_position(sphere_prim):
     vertices, faces = sphere_prim
     centers = np.array([[5, 10, 15]], dtype=np.float32)

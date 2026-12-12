@@ -119,7 +119,9 @@ def update_surface_geometry(surf, x, y, t):
 
 scene = window.Scene()
 scene.background = (0.1, 0.1, 0.15)
-scene.add(actor.axes())
+axes = actor.axes()
+axes.local.position = (0.0, -2.5, 0.0)
+scene.add(axes)
 
 faces = generate_grid_faces(N_POINTS)
 surfaces = []

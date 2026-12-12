@@ -1007,12 +1007,15 @@ def axes(
     color_y=(0.0, 1.0, 0.0),
     color_z=(0.0, 0.0, 1.0),
     opacity=1.0,
+    labels=("X", "Y", "Z"),
+    label_font_size=16,
 ):
     """
     Create coordinate system axes using colored arrows.
 
     The axes are represented as arrows with different colors:
-    red = X-axis, green = Y-axis, blue = Z-axis.
+    red = X-axis, green = Y-axis, blue = Z-axis. Each arrow is labeled at
+    its tip with a camera-facing text of the same color.
 
     Parameters
     ----------
@@ -1027,12 +1030,21 @@ def axes(
         Color for the Z-axis. Same formats as ``color_x``.
     opacity : float, optional
         Takes values from 0 (fully transparent) to 1 (opaque).
+    labels : sequence of 3 str or None, optional
+        Text shown at the tip of the X, Y and Z axes. None hides the labels.
+    label_font_size : float, optional
+        Label font size in screen pixels.
 
     Returns
     -------
     Actor
         An axes actor representing the coordinate axes with the specified
-        material and properties.
+        material and properties. The labels are its children.
+
+    Raises
+    ------
+    ValueError
+        If ``labels`` is not None and does not contain 3 strings.
 
     Examples
     --------
@@ -1043,6 +1055,11 @@ def axes(
     >>> show_manager = window.ShowManager(scene=scene, size=(600, 600))
     >>> show_manager.start()
     """
+    from fury.actor.planar import text
+
+    if labels is not None and len(labels) != 3:
+        raise ValueError("labels must contain 3 strings for the X, Y and Z axes.")
+
     centers = np.zeros((3, 3))
     directions = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1]])
     color_x = normalize_colors(color_x)[0][:3]
@@ -1058,6 +1075,20 @@ def axes(
     scales = np.asarray(scale)
 
     obj = arrow(centers=centers, directions=directions, colors=colors, scales=scales)
+    if labels is not None:
+        for label, direction, length, rgb in zip(
+            labels, directions, scales, colors[:, :3], strict=True
+        ):
+            label_actor = text(
+                label,
+                colors=rgb,
+                position=(1.1 * length * direction).tolist(),
+                font_size=label_font_size,
+            )
+            label_actor.screen_space = True
+            label_actor.material.depth_test = False
+            label_actor.render_order = 1
+            obj.add(label_actor)
     return obj
 
 
