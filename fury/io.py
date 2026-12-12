@@ -232,7 +232,22 @@ def save_image(
         Default is None. When None, native supported types (uint8, 2D uint16
         for PNG/TIFF, and 2D float32 for TIFF) are preserved, while other
         types (e.g., float64, int64, bool) are converted to uint8.
-        If an explicit dtype is provided, the array is converted to that dtype.
+        If an explicit dtype is provided, it must be a Pillow-writable dtype
+        (uint8, uint16, int32, uint32, float32, float64) compatible with the
+        image shape and file format.
+        When converting to uint8, floating-point data in [0, 1] (with max > 0)
+        is scaled to [0, 255] with a UserWarning; integer and out-of-range
+        values are clipped (saturated) to the target dtype range with a
+        UserWarning rather than scaled.
+
+    Raises
+    ------
+    ValueError
+        If the array is empty, has invalid dimensions or channels, has an
+        unsupported dtype or file extension, contains NaN when converting to
+        an integer dtype, or requests an incompatible target dtype/format.
+    OSError
+        If an unknown TIFF ``compression_type`` is provided.
     """
     # 1. Validate the input
     arr = np.asarray(arr)
@@ -288,10 +303,15 @@ def save_image(
     else:
         target_dtype = np.dtype(dtype)
 
-        if not (
-            np.issubdtype(target_dtype, np.integer)
-            or np.issubdtype(target_dtype, np.floating)
-        ):
+        supported_target_dtypes = (
+            np.uint8,
+            np.uint16,
+            np.int32,
+            np.uint32,
+            np.float32,
+            np.float64,
+        )
+        if target_dtype not in supported_target_dtypes:
             raise ValueError(
                 f"Unsupported target dtype '{target_dtype}' for image saving."
             )
@@ -376,34 +396,29 @@ def save_image(
     elif np.issubdtype(arr.dtype, np.integer) and np.issubdtype(
         target_dtype, np.integer
     ):
-        info = np.iinfo(target_dtype)
-        if arr.min() < info.min or arr.max() > info.max:
-            warnings.warn(
-                f"Integer image data contains values outside [{info.min}, {info.max}]; "
-                f"values will be clipped.",
-                UserWarning,
-                stacklevel=2,
-            )
-            arr = np.clip(arr, info.min, info.max)
+        if arr.dtype != target_dtype:
+            info = np.iinfo(target_dtype)
+            if arr.min() < info.min or arr.max() > info.max:
+                warnings.warn(
+                    f"Integer image data contains values outside "
+                    f"[{info.min}, {info.max}]; values will be clipped.",
+                    UserWarning,
+                    stacklevel=2,
+                )
+                arr = np.clip(arr, info.min, info.max)
 
-        arr = arr.astype(target_dtype)
+            arr = arr.astype(target_dtype)
 
-    elif np.issubdtype(arr.dtype, np.floating) and np.issubdtype(
-        target_dtype, np.floating
-    ):
-        arr = arr.astype(target_dtype)
-
-    elif np.issubdtype(arr.dtype, np.integer) and np.issubdtype(
-        target_dtype, np.floating
-    ):
-        arr = arr.astype(target_dtype)
+    elif np.issubdtype(target_dtype, np.floating):
+        if arr.dtype != target_dtype:
+            arr = arr.astype(target_dtype)
 
     im = Image.fromarray(arr)
 
     save_kwargs = {"dpi": dpi}
 
     if extension in ("tiff", "tif"):
-        if compression_type is not None and im.mode != "F":
+        if compression_type is not None:
             compression_map = {
                 "lzw": "tiff_lzw",
                 "deflation": "tiff_deflate",
@@ -414,7 +429,8 @@ def save_image(
                     f"Unknown compression type '{compression_type}'. "
                     f"Supported types for TIFF: {list(compression_map.keys())}"
                 )
-            save_kwargs["compression"] = pil_compression
+            if im.mode != "F":
+                save_kwargs["compression"] = pil_compression
     else:
         save_kwargs["quality"] = compression_quality
 

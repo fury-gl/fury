@@ -595,6 +595,25 @@ def test_save_image_dtype():
             dtype=np.uint16,
         )
 
+        # Unsupported explicit target dtypes (e.g. int64, uint64, float16)
+        for bad_dtype in (np.int64, np.uint64, np.float16):
+            npt.assert_raises(
+                ValueError,
+                save_image,
+                np.zeros((10, 10), dtype=np.uint8),
+                pjoin(odir, "bad_dtype.tiff"),
+                dtype=bad_dtype,
+            )
+
+        # Invalid compression_type on float32 TIFF still raises OSError
+        npt.assert_raises(
+            OSError,
+            save_image,
+            np.zeros((10, 10), dtype=np.float32),
+            pjoin(odir, "bad_comp_f32.tiff"),
+            compression_type="gzip",
+        )
+
 
 # @pytest.mark.skipif(
 #     skip_osx,
