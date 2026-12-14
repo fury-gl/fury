@@ -934,15 +934,46 @@ class Animation:
         animation : Animation or list[Animation]
             Animation/s to be added.
         """
+
+        def flatten_animations(animations):
+            """
+            Yield individual animations from nested lists.
+
+            Parameters
+            ----------
+            animations : list
+                Animations or nested lists of animations to flatten.
+
+            Yields
+            ------
+            Animation
+                Individual animations in their original order.
+            """
+            for child in animations:
+                if isinstance(child, list):
+                    yield from flatten_animations(child)
+                else:
+                    yield child
+
         if isinstance(animation, list):
-            for a in animation:
-                self.add_child_animation(a)
-            return
-        animation._parent_animation = self
-        animation._set_record_callback(self._record_callback)
-        animation.update_motion_path()
-        self._animations.append(animation)
+            animations = list(flatten_animations(animation))
+            if not animations:
+                return
+        else:
+            animations = [animation]
+
+        timeline = self.timeline
+        for child_animation in animations:
+            child_animation.parent_animation = self
+            child_animation._set_record_callback(self._record_callback)
+            child_animation.update_motion_path()
+            self._animations.append(child_animation)
+            if timeline is not None:
+                child_animation.timeline = timeline
+
         self.update_duration()
+        if timeline is not None:
+            timeline.update_duration()
 
     def add_actor(self, actor, *, static=False):
         """
@@ -1071,8 +1102,20 @@ class Animation:
         return self._static_actors
 
     def remove_animations(self):
-        """Remove all child Animations from the Animation."""
+        """
+        Remove all child Animations from this Animation.
+
+        Detach each child from this Animation and its Timeline. Update this
+        Animation's duration and, if present, the Timeline's duration.
+        """
+        timeline = self.timeline
+        for animation in self._animations:
+            animation.parent_animation = None
+            animation.timeline = None
         self._animations.clear()
+        self.update_duration()
+        if timeline is not None:
+            timeline.update_duration()
 
     def remove_actor(self, actor):
         """
