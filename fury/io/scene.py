@@ -12,7 +12,7 @@ from fury.actor.topology import surface
 _NODE_TYPES = (Group, Mesh)
 
 
-def _mesh_arrays(poly):
+def _mesh_arrays(poly, materials):
     """
     Prepare the surface arrays of a polyxios mesh.
 
@@ -20,12 +20,17 @@ def _mesh_arrays(poly):
     ----------
     poly : polyxios.PolyData
         The mesh to convert.
+    materials : sequence of polyxios.SceneMaterial
+        The materials of the scene, indexed by ``poly``'s material attribute.
 
     Returns
     -------
     tuple or None
-        ``(vertices, faces, colors, normals)`` with None for absent attributes, or
-        None when ``poly`` has no surface elements.
+        ``(vertices, faces, colors, normals, params)``, or None when ``poly`` has no
+        surface elements. ``colors`` and ``normals`` are None when absent;
+        ``colors`` falls back to the RGB base color of the first material of
+        ``poly`` when the file has no vertex colors. ``params`` holds the PBR
+        factors of that material, empty when ``poly`` has none.
     """
     faces = poly.faces
     if faces is None:
@@ -38,11 +43,23 @@ def _mesh_arrays(poly):
         colors = np.array(colors[:, :3], dtype=np.float32)
         colors[np.isnan(colors).any(axis=1)] = 1.0
 
+    params = {}
+    used = [i for i in poly.element_attrs.get("material", ()) if i >= 0]
+    if used:
+        material = materials[used[0]]
+        params = {
+            "metalness": material.metallic,
+            "roughness": material.roughness,
+            "emissive": tuple(material.emissive),
+        }
+        if colors is None:
+            colors = tuple(material.base_color[:3])
+
     normals = poly.vertex_attrs.get("normals")
     if normals is not None and not np.isfinite(normals).all():
         normals = None
 
-    return poly.vertices, faces, colors, normals
+    return poly.vertices, faces, colors, normals, params
 
 
 def _actor_node(data, index, arrays):
@@ -70,10 +87,20 @@ def _actor_node(data, index, arrays):
 
     prepared = None if node.mesh is None else arrays(node.mesh)
     if prepared is not None:
-        vertices, faces, colors, normals = prepared
+        vertices, faces, colors, normals, params = prepared
         # surface() keeps the colors array, so each actor gets its own copy.
-        colors = None if colors is None else colors.copy()
-        group.add(surface(vertices, faces, colors=colors, normals=normals))
+        if isinstance(colors, np.ndarray):
+            colors = colors.copy()
+        group.add(
+            surface(
+                vertices,
+                faces,
+                material="standard",
+                material_params=params,
+                colors=colors,
+                normals=normals,
+            )
+        )
     for child in node.children:
         group.add(_actor_node(data, child, arrays))
     return group
@@ -85,8 +112,9 @@ def load_scene(file_path, *, scene=None, format=None):
 
     Every node becomes a :class:`~fury.actor.Group` that keeps the node name and
     local transform; a node's mesh is added as a surface actor with its per-vertex
-    RGB colors and normals. Everything else in the file, including vertex alpha,
-    materials, textures and animations, is ignored.
+    RGB colors and normals, with a PBR material built from the file's base color,
+    metallic, roughness and emissive factors. Everything else in the file,
+    including vertex alpha, textures and animations, is ignored.
 
     Parameters
     ----------
@@ -124,7 +152,9 @@ def load_scene(file_path, *, scene=None, format=None):
             f"the file has {len(data.scenes)} scene(s)."
         )
 
-    arrays = functools.cache(lambda mesh: _mesh_arrays(data.meshes[mesh]))
+    arrays = functools.cache(
+        lambda mesh: _mesh_arrays(data.meshes[mesh], data.materials)
+    )
     for node_index in data.scenes[index]:
         root.add(_actor_node(data, node_index, arrays))
     return root
@@ -227,8 +257,8 @@ def save_scene(root, file_path, *, format=None):
     Each :class:`~fury.actor.Group` and :class:`~fury.actor.Mesh` becomes a node that
     keeps its name and local transform; a mesh is written with its triangles and
     per-vertex colors and normals. A root group's name is not written and its
-    transform is applied to its children. Opacity, visibility, single-color and
-    texture materials, other actor types, animations and lights are not written.
+    transform is applied to its children. Materials, opacity, visibility, other actor
+    types, animations and lights are not written.
 
     Parameters
     ----------

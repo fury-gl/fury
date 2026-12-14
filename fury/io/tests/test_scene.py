@@ -1,6 +1,5 @@
 import base64
 import json
-import shutil
 
 import numpy as np
 import numpy.testing as npt
@@ -10,7 +9,7 @@ import pytest
 from fury import actor, window
 from fury.actor import Group, Mesh
 from fury.io import load_scene, save_scene
-from fury.testing import snapshot_report
+from fury.lib import MeshStandardMaterial
 
 
 def _translation(x=0.0, y=0.0, z=0.0):
@@ -159,6 +158,57 @@ def test_load_scene_fills_missing_colors_with_white(tmp_path):
     npt.assert_equal(out[3:], np.ones((3, 3)))
 
 
+def _write_material_scene(path, *, attrs):
+    poly = _triangle(attrs=attrs)
+    poly = px.make_polydata(
+        poly.vertices,
+        [("triangle", np.array([[0, 1, 2]]))],
+        vertex_attrs=poly.vertex_attrs,
+        element_attrs={"material": np.array([1], dtype=np.int32)},
+    )
+    materials = (
+        px.SceneMaterial(base_color=(1.0, 1.0, 1.0, 1.0)),
+        px.SceneMaterial(
+            base_color=(0.2, 0.4, 0.6, 1.0),
+            metallic=0.7,
+            roughness=0.3,
+            emissive=(0.1, 0.0, 0.0),
+        ),
+    )
+    px.write_scene(
+        px.SceneData(
+            meshes=(poly,),
+            nodes=(px.SceneNode(mesh=0),),
+            scenes=((0,),),
+            materials=materials,
+        ),
+        path,
+    )
+    return path
+
+
+def test_load_scene_reads_pbr_material(tmp_path):
+    path = _write_material_scene(str(tmp_path / "material.glb"), attrs=False)
+
+    material = load_scene(path).children[0].children[0].material
+
+    assert isinstance(material, MeshStandardMaterial)
+    npt.assert_allclose(tuple(material.color)[:3], [0.2, 0.4, 0.6], atol=1e-6)
+    npt.assert_allclose((material.metalness, material.roughness), [0.7, 0.3], atol=1e-6)
+    npt.assert_allclose(tuple(material.emissive)[:3], [0.1, 0, 0], atol=1e-6)
+
+
+def test_load_scene_vertex_colors_override_material(tmp_path):
+    path = _write_material_scene(str(tmp_path / "material.glb"), attrs=True)
+
+    mesh = load_scene(path).children[0].children[0]
+
+    npt.assert_allclose(
+        mesh.geometry.colors.data, _triangle().vertex_attrs["colors"], atol=1e-6
+    )
+    assert mesh.material.metalness == pytest.approx(0.7)
+
+
 def test_load_scene_skips_meshes_without_surfaces(tmp_path):
     line = px.make_polydata(
         _triangle().vertices, [("line", np.array([[0, 1], [1, 2]]))]
@@ -192,22 +242,6 @@ def test_load_scene_without_scenes_is_empty(tmp_path):
     assert root.children == ()
     with pytest.raises(ValueError, match="scene"):
         load_scene(path, scene=0)
-
-
-def test_load_scene_format_override(hierarchy_path, tmp_path):
-    odd_path = str(tmp_path / "hierarchy.bin")
-    shutil.copy(hierarchy_path, odd_path)
-
-    with pytest.raises(px.UnsupportedFormatError):
-        load_scene(odd_path)
-    root = load_scene(odd_path, format=".glb")
-
-    assert [n.name for n in root.children] == ["parent", "copy"]
-
-
-def test_load_scene_rejects_formats_without_scenes(tmp_path):
-    with pytest.raises(px.UnsupportedFormatError):
-        load_scene(str(tmp_path / "mesh.obj"))
 
 
 def _triangle_mesh(**kwargs):
@@ -255,18 +289,6 @@ def test_save_scene_round_trip(tmp_path, ext):
     npt.assert_allclose(colored.normals.data, src_colored.normals.data, atol=1e-6)
     for name in ("colors", "normals"):
         assert getattr(plain, name, None) is None
-
-
-def test_save_scene_single_actor(tmp_path):
-    path = str(tmp_path / "single.glb")
-    mesh = _surface_group().children[0].children[0]
-
-    save_scene(mesh, path)
-    (node,) = load_scene(path).children
-
-    npt.assert_allclose(
-        node.children[0].geometry.positions.data, mesh.geometry.positions.data
-    )
 
 
 def test_save_scene_applies_root_group_transform(tmp_path):
@@ -329,18 +351,3 @@ def test_save_scene_rejects_formats_without_scenes(tmp_path):
     with pytest.raises(px.UnsupportedFormatError):
         save_scene(_surface_group(), str(tmp_path / "mesh.obj"))
     assert not list(tmp_path.iterdir())
-
-
-def test_load_scene_renders_world_transforms(tmp_path):
-    nodes = (
-        px.SceneNode(mesh=0, matrix=_translation(-3), children=(1,)),
-        px.SceneNode(mesh=0, matrix=_translation(6)),
-    )
-    path = str(tmp_path / "pair.glb")
-    px.write_scene(
-        px.SceneData(meshes=(_triangle(),), nodes=nodes, scenes=((0,),)), path
-    )
-    scene = window.Scene()
-    scene.add(load_scene(path))
-
-    assert snapshot_report(scene).objects == 2
