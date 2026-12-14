@@ -167,6 +167,24 @@ def test_remove_child_preserves_independent_record_callback_registration():
         show_m.window.close()
 
 
+def test_remove_animations_clears_inherited_record_callback():
+    show_m = ShowManager(size=(2, 2), window_type="offscreen")
+    parent_animation = Animation()
+    child_animation = Animation()
+    parent_animation.add_child_animation(child_animation)
+
+    try:
+        show_m.add_animation(parent_animation)
+        assert child_animation._record_callback == show_m.record_animation
+
+        parent_animation.remove_animations()
+
+        assert child_animation._record_callback is None
+    finally:
+        show_m.remove_animation(parent_animation)
+        show_m.window.close()
+
+
 @pytest.fixture
 def sample_ui_actor():
     "Fixture to provide a simple ui actor."
