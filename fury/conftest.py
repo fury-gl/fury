@@ -3,6 +3,9 @@ import warnings
 
 import pytest
 
+from fury.ui import UIContext
+from fury.ui.context import UIContextState
+
 warnings.simplefilter(action="default", category=FutureWarning)
 
 
@@ -28,3 +31,18 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
             f"{len(have_warnings)} warnings were raised and "
             "treated as errors. \n"
         )
+
+
+@pytest.fixture
+def ui_context():
+    """
+    Run a test on a fresh UI state and leave a fresh one behind.
+
+    Yields
+    ------
+    UIContextClass
+        The UI context exposing the state of the last active manager.
+    """
+    UIContext.activate(UIContextState())
+    yield UIContext
+    UIContext.activate(UIContextState())

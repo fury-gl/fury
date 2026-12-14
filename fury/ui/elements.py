@@ -2,6 +2,7 @@
 
 __all__ = [
     "Icon2D",
+    "Loader2D",
     "TexturedButton2D",
     "TextButton2D",
     "TextBox2D",
@@ -30,10 +31,14 @@ import warnings
 from PIL import UnidentifiedImageError
 import numpy as np
 
+from fury.actor import create_mesh
 from fury.colormap import normalize_colors
 from fury.data import read_viz_icons
+from fury.geometry import buffer_to_geometry
 from fury.io import get_extension, load_image, load_image_texture
 from fury.lib import EventType, Texture
+from fury.material import create_mesh_material
+from fury.primitive import prim_ring
 from fury.ui.containers import ImageContainer2D, Panel2D
 from fury.ui.context import UIContext
 from fury.ui.core import (
@@ -60,6 +65,234 @@ CARD_ACTION_COLORS = {
 LOWERS = r"`1234567890-=[]\;',./"
 UPPERS = r'~!@#$%^&*()_+{}|:"<>?'
 SHIFT_TRANS = str.maketrans(LOWERS, UPPERS)
+
+
+class Loader2D(UI):
+    """
+    A three-arc spinner with a dimming overlay and optional message.
+
+    Parameters
+    ----------
+    size : (float, float)
+        Width and height in logical pixels.
+    position : (float, float)
+        Top-left corner in logical pixels.
+    message : str or None
+        Text displayed beneath the spinner. None clears the text.
+
+    Raises
+    ------
+    TypeError
+        If `message` is not a string or None.
+
+    Notes
+    -----
+    The outer arc radius is capped at one quarter of the smaller loader
+    dimension.
+    """
+
+    DEGREES_PER_SECOND = 200
+    MAX_RADIUS = 72
+    RING_WIDTH = 0.08
+    RING_SEGMENTS = 108
+    ARCS = (
+        (1.0, 90, (0, 0, 1), 0),
+        (0.8, 80, (1, 0, 0), 30),
+        (0.6, 70, (1, 1, 0), 60),
+    )
+    MESSAGE_MARGIN = 32
+    MESSAGE_GAP = 12
+    MESSAGE_BOTTOM_MARGIN = 28
+
+    def __init__(self, *, size=(800, 800), position=(0, 0), message=None):
+        """Initialize the loader's visuals, message, and animation phase."""
+        if message is not None and not isinstance(message, str):
+            raise TypeError("message must be a string or None")
+        self._dims = np.asarray(size, dtype=float)
+        self._message = message or ""
+        self._phase = 0.0
+        self._visible = True
+        super().__init__(position=position)
+        self.set_visibility(True)
+
+    def _setup(self):
+        """Create the overlay, message, and three arc meshes."""
+        self.overlay = Rectangle2D(size=self._dims, color=(0, 0, 0), opacity=0.5)
+        self.text = TextBlock2D(
+            text=self._message,
+            font_size=18,
+            size=(1, 1),
+            justification="center",
+            color=(1, 1, 1),
+        )
+        self._children.extend((self.overlay, self.text))
+        self.arcs = []
+        for radius, sweep, color, _ in self.ARCS:
+            positions, indices = prim_ring(
+                inner_radius=radius - self.RING_WIDTH,
+                outer_radius=radius,
+                circumferential_segments=self.RING_SEGMENTS,
+                radial_segments=1,
+            )
+            triangles = round(sweep / 360 * self.RING_SEGMENTS * 2)
+            geometry = buffer_to_geometry(
+                positions=positions, indices=indices[:triangles]
+            )
+            material = create_mesh_material(
+                material="basic", mode="auto", alpha_mode="blend", depth_write=False
+            )
+            material.color = (*color, 1)
+            self.arcs.append(create_mesh(geometry=geometry, material=material))
+        for actor in (
+            self.overlay.actor,
+            *self.arcs,
+            self.text.actor,
+            self.text.background.actor,
+        ):
+            actor.material.alpha_mode = "blend"
+            actor.material.depth_test = False
+            actor.material.depth_write = False
+            actor.material.pick_write = False
+        self._update_rotations()
+
+    def _get_actors(self):
+        """
+        Return the directly owned arc meshes.
+
+        Returns
+        -------
+        list
+            Arc meshes, excluding the overlay and text actors.
+        """
+        return self.arcs
+
+    def _get_size(self):
+        """
+        Return the loader dimensions in logical pixels.
+
+        Returns
+        -------
+        ndarray
+            Width and height.
+        """
+        return self._dims
+
+    def _update_actors_position(self):
+        """Position and scale the overlay, arcs, and message bounding box."""
+        width, height = self._dims
+        position = self.get_position()
+        center = position + self._dims / 2
+        radius = min(self.MAX_RADIUS, width / 4, height / 4)
+        self.overlay.set_position(position)
+        for order, arc in enumerate(self.arcs, start=1):
+            arc.local.scale = (radius, radius, 1)
+            self.set_actor_position(arc, center, self.z_order, sub_order=order)
+        self.text.resize(
+            (
+                max(1, width - self.MESSAGE_MARGIN),
+                max(1, height / 2 - radius - self.MESSAGE_BOTTOM_MARGIN),
+            )
+        )
+        self.text.set_position(
+            (center[0] - self.text.size[0] / 2, center[1] + radius + self.MESSAGE_GAP)
+        )
+        self.update_layout()
+
+    def update_layout(self):
+        """Update message alignment while preserving overlay ordering."""
+        self.text.update_layout()
+        text_position = (
+            self.text.actor.local.x,
+            UIContext.canvas_size[1] - self.text.actor.local.y,
+        )
+        self.set_actor_position(
+            self.text.actor, text_position, self.z_order, sub_order=4
+        )
+        self.set_actor_position(
+            self.overlay.actor,
+            self.get_position() + self._dims / 2,
+            self.z_order,
+            sub_order=0,
+        )
+
+    def resize(self, size):
+        """
+        Resize the overlay and spinner in logical pixels.
+
+        Parameters
+        ----------
+        size : (float, float)
+            Width and height in logical pixels.
+        """
+        self._dims = np.asarray(size, dtype=float)
+        self.overlay.resize(self._dims)
+        self._update_actors_position()
+
+    def _update_rotations(self):
+        """Apply the shared animation phase and each arc's start angle."""
+        for arc, (_, _, _, start) in zip(self.arcs, self.ARCS, strict=True):
+            half_angle = np.deg2rad(self._phase + start) / 2
+            arc.local.rotation = (0, 0, np.sin(half_angle), np.cos(half_angle))
+
+    def advance(self, delta_time):
+        """
+        Advance rotation by elapsed seconds without changing geometry.
+
+        Parameters
+        ----------
+        delta_time : float
+            Elapsed time in seconds.
+        """
+        self._phase = (self._phase + self.DEGREES_PER_SECOND * delta_time) % 360
+        self._update_rotations()
+
+    @property
+    def message(self):
+        """
+        Get or set the message; None clears it.
+
+        Returns
+        -------
+        str
+            Displayed text, or an empty string when cleared.
+        """
+        return self._message
+
+    @message.setter
+    def message(self, message):
+        """
+        Set the message without revealing a hidden loader.
+
+        Parameters
+        ----------
+        message : str or None
+            Text beneath the arcs; None clears it.
+
+        Raises
+        ------
+        TypeError
+            If `message` is not a string or None.
+        """
+        if message is not None and not isinstance(message, str):
+            raise TypeError("message must be a string or None")
+        self._message = message or ""
+        self.text.message = self._message
+        self.text.update_alignment()
+        self.update_layout()
+        self.text.set_visibility(self._visible and bool(self._message))
+
+    def set_visibility(self, visibility):
+        """
+        Show or hide the composite, keeping empty messages hidden.
+
+        Parameters
+        ----------
+        visibility : bool
+            Whether to show the overlay, arcs, and non-empty message.
+        """
+        self._visible = bool(visibility)
+        super().set_visibility(self._visible)
+        self.text.set_visibility(self._visible and bool(self._message))
 
 
 class TexturedButton2D(Button2D):
@@ -1101,6 +1334,11 @@ class TextBox2D(UI):
             y_anchor=Anchor.TOP,
             z_order=z_order,
         )
+
+    def reset_interaction_state(self):
+        """Cancel held modifiers without changing text, focus, or CapsLock."""
+        super().reset_interaction_state()
+        self._shift_pressed = False
 
     def _setup(self):
         """
