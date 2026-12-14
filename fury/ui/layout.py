@@ -66,7 +66,7 @@ class Sizing:
     Use :func:`fixed`, :func:`fit`, :func:`grow` or :func:`percent` to create
     instances rather than calling this class directly.
 
-    Parameters
+    Attributes
     ----------
     kind : _Kind
         The sizing strategy.
@@ -230,7 +230,7 @@ class Edges:
     """
     Spacing on the four sides of a box, in pixels.
 
-    Parameters
+    Attributes
     ----------
     top : float, optional
         Space above the box.
@@ -349,7 +349,7 @@ class LayoutStyle:
     """
     Layout properties of one node.
 
-    Parameters
+    Attributes
     ----------
     width : Sizing, optional
         Horizontal sizing rule.
@@ -477,7 +477,7 @@ class LayoutRect:
     """
     Final position and size of a node, in whole pixels.
 
-    Parameters
+    Attributes
     ----------
     x : int, optional
         Left edge.
