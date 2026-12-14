@@ -666,7 +666,10 @@ v2.0.0 stabilization):
    * - Removed / commented out
      - Notes
    * - ``fury.gltf``
-     - Optional; pending PyGfx port
+     - Replaced by ``fury.io.load_scene`` and ``fury.io.save_scene``, which
+       work on any scene format polyxios supports. They cover the node
+       hierarchy, transforms, vertex colors and normals; materials,
+       textures and animations are pending
    * - ``fury.interactor``
      - VTK interactor; removed with VTK
    * - ``fury.layout``
