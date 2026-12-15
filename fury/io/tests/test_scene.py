@@ -172,7 +172,7 @@ def _write_material_scene(path, *, attrs):
             base_color=(0.2, 0.4, 0.6, 1.0),
             metallic=0.7,
             roughness=0.3,
-            emissive=(0.1, 0.0, 0.0),
+            emissive=(0.25, 0.25, 0.25),
         ),
     )
     px.write_scene(
@@ -195,7 +195,8 @@ def test_load_scene_reads_pbr_material(tmp_path):
     assert isinstance(material, MeshStandardMaterial)
     npt.assert_allclose(tuple(material.color)[:3], [0.2, 0.4, 0.6], atol=1e-6)
     npt.assert_allclose((material.metalness, material.roughness), [0.7, 0.3], atol=1e-6)
-    npt.assert_allclose(tuple(material.emissive)[:3], [0.1, 0, 0], atol=1e-6)
+    # glTF emissiveFactor is linear; 0.25 linear is 0.537 in sRGB.
+    npt.assert_allclose(tuple(material.emissive)[:3], [0.5371] * 3, atol=1e-4)
 
 
 def test_load_scene_vertex_colors_override_material(tmp_path):

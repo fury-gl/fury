@@ -8,6 +8,7 @@ import polyxios as px
 
 from fury.actor.core import Group, Mesh
 from fury.actor.topology import surface
+from fury.lib import Color
 
 _NODE_TYPES = (Group, Mesh)
 
@@ -50,7 +51,7 @@ def _mesh_arrays(poly, materials):
         params = {
             "metalness": material.metallic,
             "roughness": material.roughness,
-            "emissive": tuple(material.emissive),
+            "emissive": tuple(Color.from_physical(*material.emissive)),
         }
         if colors is None:
             colors = tuple(material.base_color[:3])
