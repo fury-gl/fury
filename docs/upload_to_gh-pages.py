@@ -10,6 +10,7 @@ import stat
 import subprocess
 import sys
 
+from gif_release import offload_gifs
 from packaging.version import Version
 
 REPOSITORY = "https://github.com/fury-gl/fury-website.git"
@@ -331,6 +332,7 @@ def publish(html_dir, pages_dir, repository, version=None) -> None:
             raise ValueError(f"Destination is not a directory: {destination}")
         _remove_tree(destination)
     shutil.copytree(html_dir, destination)
+    offload_gifs(destination, build_version)
     manifest.write_text(
         json.dumps(entries, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",

@@ -51,6 +51,11 @@ jobs:
       run: |
         cd docs
         make -C . html SPHINXOPTS="-W --keep-going"
+    - name: Offload GIFs to fury-website release
+      if: success() && github.ref == 'refs/heads/master' && github.repository == 'fury-gl/fury'
+      env:
+        GH_TOKEN: ${{ secrets.WEBSITE_RELEASE_TOKEN }}
+      run: python docs/gif_release.py dev --html-dir docs/build/html
     - name: Deploy Devs
       if: success() && github.ref == 'refs/heads/master' && github.repository == 'fury-gl/fury'
       uses: JamesIves/github-pages-deploy-action@v4
