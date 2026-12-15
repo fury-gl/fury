@@ -23,6 +23,7 @@ Emeritus Members
 Contributors
 ------------
 
+* Aaryan Shelar
 * Adam Rybinski
 * Adeel Ahmad
 * Aditya Gupta
@@ -32,6 +33,7 @@ Contributors
 * Amit Chaudhari
 * Anand Shivam
 * Anshu kashyap
+* Anthony
 * Antriksh Misri
 * Ariel Rokem
 * Bago Amirbekian
@@ -52,6 +54,7 @@ Contributors
 * Filipi Nascimento Silva
 * Francois Rheault
 * Frank Cerasoli
+* Garv Sanveria
 * Gauvin Alexandre
 * Gottipati Gautam
 * Gregory R. Lee
@@ -59,6 +62,7 @@ Contributors
 * Gurdit Siyan
 * Hariharan Ayappane
 * Ian Nimmo-Smith
+* Ishaan Bansal
 * Ishan Kamboj
 * Jacob Wasserth
 * Javier Guaje
@@ -72,6 +76,7 @@ Contributors
 * Kaustav Deka
 * Kesshi Jordan
 * Kevin Sitek
+* Krishna
 * Lenix Lobo
 * Liam Donohue
 * LoopThrough-i-j
@@ -88,10 +93,12 @@ Contributors
 * Mohit Kumar
 * Naman Bansal
 * Nasim Anousheh
+* Olayinka Vaughan
 * Omar Ocegueda
 * Pedamallu Umesh Gupta
 * Pietro Astolfi
 * Praneeth Shetty
+* Prashan
 * Prashil
 * PrayasJ
 * Ranveer Aggarwal
@@ -120,6 +127,7 @@ Contributors
 * Wachiou BOURAÏMA
 * Yaroslav Halchenko
 * Zhiwen Shi
+* hassan
 * ibrahimAnis
 * sailesh
 * sparshg
