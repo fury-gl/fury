@@ -214,8 +214,6 @@ def test_contour_from_volume_invalid_color():
 # surface(): colors
 # --------------------------------------------------------------------------
 
-# Four vertices, not three: with exactly three, surface misreads a single RGB
-# colour as per-vertex data (see test_surface_single_color_with_three_vertices).
 QUAD_VERTICES = np.array(
     [[0.0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]], dtype=np.float32
 )
@@ -413,12 +411,6 @@ def test_surface_single_rgba_color_keeps_alpha():
     assert surf.material.color[3] == pytest.approx(0.5)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="surface() re-tests colors.shape[0] == vertices.shape[0] after "
-    "normalising a single colour to an array, so a 3-vertex mesh misreads an "
-    "RGB colour as per-vertex data.",
-)
 def test_surface_single_color_with_three_vertices():
     vertices = np.array([[0.0, 0, 0], [1, 0, 0], [0, 1, 0]], dtype=np.float32)
     faces = np.array([[0, 1, 2]], dtype=np.int32)

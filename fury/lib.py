@@ -62,6 +62,7 @@ if have_py_side6:
     from PySide6 import QtGui, QtWidgets
 
 GfxGroup = gfx.Group
+Color = gfx.Color
 Texture = gfx.Texture
 TextureMap = gfx.TextureMap
 VolumeSliceMaterial = gfx.VolumeSliceMaterial

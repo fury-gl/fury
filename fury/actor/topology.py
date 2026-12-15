@@ -85,7 +85,7 @@ def surface(
             # A single color: normalize hex / [0, 255] / [0, 1] to RGB.
             colors = normalize_colors(colors)[0][:3]
 
-        if isinstance(colors, np.ndarray) and colors.shape[0] == vertices.shape[0]:
+        if is_per_vertex:
             geo = buffer_to_geometry(
                 positions=vertices.astype("float32"),
                 indices=faces.astype("int32"),
