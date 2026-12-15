@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from urllib.parse import unquote
 
 from PIL import Image
 from packaging.version import Version
@@ -25,6 +26,10 @@ LOADER = '<script defer src="/_static/gif-loader.js"></script>'
 _IMG = re.compile(r"<img\b[^>]*>")
 _ATTR = re.compile(r'\b(src|srcset)="([^"]*)"')
 _GIF = re.compile(r"\.gif\b")
+_LEFTOVER = re.compile(
+    r"""(?:\b(?:src|srcset|href|poster|content|data-[\w-]+)=["']|url\(["']?)"""
+    r"""([^"')]*\.gif\b[^"')]*)"""
+)
 
 
 def _replace_gifs(
@@ -106,7 +111,8 @@ def _replace_gifs(
             value = src.group(2)
             if "://" in value or value.startswith(("//", "data:")):
                 return tag_text
-            target = (page.parent / value.split("#")[0].split("?")[0]).resolve()
+            local = unquote(value.split("#")[0].split("?")[0])
+            target = (page.parent / local).resolve()
             if target not in urls:
                 return tag_text
             tag_text = _ATTR.sub(
@@ -120,7 +126,33 @@ def _replace_gifs(
             if LOADER not in new_text:
                 new_text = new_text.replace("</head>", f"{LOADER}\n</head>", 1)
             page.write_text(new_text, encoding="utf-8", newline="")
+        _check_leftovers(page, new_text)
+
+    for sheet in sorted(html_dir.rglob("*.css")):
+        _check_leftovers(sheet, sheet.read_text(encoding="utf-8"))
     return assets
+
+
+def _check_leftovers(path: Path, text: str) -> None:
+    """
+    Reject local references to GIFs that were removed from the site.
+
+    Parameters
+    ----------
+    path : Path
+        File the text was read from.
+    text : str
+        Content of the file after rewriting.
+
+    Raises
+    ------
+    ValueError
+        If an attribute or CSS ``url()`` still points at a local ``.gif``.
+    """
+    for match in _LEFTOVER.finditer(text):
+        value = match.group(1)
+        if "://" not in value and not value.startswith("//"):
+            raise ValueError(f"Unrewritten local GIF reference in {path}: {value}")
 
 
 def _sync_release(assets: dict[str, tuple[Path, str]], tag: str, series: str) -> None:
