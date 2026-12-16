@@ -167,6 +167,92 @@ def test_remove_child_preserves_independent_record_callback_registration():
         show_m.window.close()
 
 
+def test_remove_animations_clears_inherited_record_callback():
+    show_m = ShowManager(size=(2, 2), window_type="offscreen")
+    parent_animation = Animation()
+    child_animation = Animation()
+    parent_animation.add_child_animation(child_animation)
+
+    try:
+        show_m.add_animation(parent_animation)
+        assert child_animation._record_callback == show_m.record_animation
+
+        parent_animation.remove_animations()
+
+        assert child_animation.parent_animation is None
+        assert child_animation.timeline is None
+        assert child_animation._record_callback is None
+    finally:
+        show_m.remove_animation(parent_animation)
+        show_m.window.close()
+
+
+def test_add_child_preserves_callback_registered_before_parent_attachment():
+    show_m = ShowManager(size=(2, 2), window_type="offscreen")
+    child_animation = Animation()
+    parent_animation = Animation()
+
+    try:
+        show_m.add_animation(child_animation)
+        parent_animation.add_child_animation(child_animation)
+        parent_animation.remove_animations()
+
+        assert child_animation.parent_animation is None
+        assert child_animation._record_callback == show_m.record_animation
+        assert child_animation in show_m._animations
+    finally:
+        show_m.remove_animation(child_animation)
+        show_m.window.close()
+
+
+def test_remove_animations_preserves_independently_registered_grandchild():
+    show_m = ShowManager(size=(2, 2), window_type="offscreen")
+    parent_animation = Animation()
+    child_animation = Animation()
+    grandchild_animation = Animation()
+    child_animation.add_child_animation(grandchild_animation)
+    parent_animation.add_child_animation(child_animation)
+
+    try:
+        show_m.add_animation(parent_animation)
+        show_m.add_animation(grandchild_animation)
+
+        parent_animation.remove_animations()
+
+        assert child_animation._record_callback is None
+        assert grandchild_animation._record_callback == show_m.record_animation
+        assert grandchild_animation in show_m._animations
+    finally:
+        show_m.remove_animation(parent_animation)
+        show_m.remove_animation(grandchild_animation)
+        show_m.window.close()
+
+
+def test_timeline_preserves_independently_registered_grandchild_callback():
+    show_m = ShowManager(size=(2, 2), window_type="offscreen")
+    timeline = Timeline()
+    parent_animation = Animation()
+    child_animation = Animation()
+    grandchild_animation = Animation()
+    child_animation.add_child_animation(grandchild_animation)
+    parent_animation.add_child_animation(child_animation)
+    timeline.add_animation(parent_animation)
+
+    try:
+        show_m.add_animation(timeline)
+        show_m.add_animation(grandchild_animation)
+
+        parent_animation.remove_animations()
+
+        assert child_animation._record_callback is None
+        assert grandchild_animation._record_callback == show_m.record_animation
+        assert grandchild_animation in show_m._animations
+    finally:
+        show_m.remove_animation(timeline)
+        show_m.remove_animation(grandchild_animation)
+        show_m.window.close()
+
+
 @pytest.fixture
 def sample_ui_actor():
     "Fixture to provide a simple ui actor."

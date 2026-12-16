@@ -83,7 +83,7 @@ class Timeline:
         """
         self._record_callback = callback
         for animation in self._animations:
-            animation._set_record_callback(callback)
+            animation._set_record_callback(callback, inherited=True)
 
     def update_duration(self):
         """
@@ -364,7 +364,7 @@ class Timeline:
             if animation in self._animations:
                 return
             animation.timeline = self
-            animation._set_record_callback(self._record_callback)
+            animation._set_record_callback(self._record_callback, inherited=True)
             self._animations.append(animation)
             self.update_duration()
         else:
