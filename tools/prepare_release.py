@@ -307,7 +307,7 @@ or::
 For any questions go to http://fury.gl, or send an e-mail to fury@python.org
 You can also join our `discord community <https://discord.gg/6btFPPj>`_
 
-We would like to thanks to :ref:`all contributors <community>` for this release:
+We would like to thank :ref:`all contributors <community>` for this release:
 
 .. include:: ../../release_notes/releasev{version}.rst
     :start-after: commits.

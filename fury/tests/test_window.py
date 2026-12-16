@@ -1326,8 +1326,9 @@ def test_qt_offscreen_capture_saves_parent_widget(tmp_path):
     fname = tmp_path / "qt_capture.png"
     assert fname.exists()
     image = load_image(str(fname))
-    assert image.shape[0] == parent.height()
-    assert image.shape[1] == parent.width()
+    dpr = parent.devicePixelRatio()
+    assert image.shape[0] == round(parent.height() * dpr)
+    assert image.shape[1] == round(parent.width() * dpr)
 
 
 def test_show_manager_add_animation_registers_update_callback(timeline):
