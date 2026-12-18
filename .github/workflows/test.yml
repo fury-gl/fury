@@ -15,8 +15,13 @@ defaults:
   run:
     shell: bash
 
+concurrency:
+  group: test-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
+    if: github.event_name != 'schedule' || github.repository_owner == 'fury-gl'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:
@@ -24,6 +29,7 @@ jobs:
         shell: bash
     strategy:
       fail-fast: false
+      max-parallel: 3
       matrix:
         python-version: ['3.12', '3.13', '3.14']
         os: [ubuntu-latest, macos-latest, windows-latest]
