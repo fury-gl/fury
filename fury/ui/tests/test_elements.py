@@ -3573,6 +3573,47 @@ def test_ui_treenode2d_selected_icon_without_icon():
     assert not _shown(node.label_image)
 
 
+def test_ui_treenode2d_icons_come_from_lucide_names():
+    """A node icon can name a Lucide icon and its color."""
+    node = ui.TreeNode2D(
+        label="x",
+        icon={"icon": "folder", "color": "#FF0000"},
+        selected_icon={"icon": "folder-open"},
+    )
+
+    assert _shown(node.label_image)
+    glyph = node.label_image.img
+    covered = glyph[..., 3] > 0
+    assert covered.any()
+    npt.assert_array_equal(glyph[covered][:, :3], [[255, 0, 0]] * covered.sum())
+
+    node.selected = True
+    selected_glyph = node.label_image.img
+    assert not np.array_equal(selected_glyph, glyph)
+    npt.assert_array_equal(
+        selected_glyph[selected_glyph[..., 3] > 0][0, :3], [229, 231, 235]
+    )
+
+    node.set_icon({"icon": "file"})
+    assert node.selected_icon == {"icon": "folder-open"}
+    with pytest.raises(ValueError, match="no 'icon' key"):
+        ui.TreeNode2D(label="y", icon={"color": "#FF0000"})
+    with pytest.raises(FileNotFoundError, match="not-an-icon"):
+        ui.TreeNode2D(label="y", icon={"icon": "not-an-icon"})
+
+
+def test_ui_treenode2d_button_shows_chevrons():
+    """The expand button points right while collapsed and down when expanded."""
+    node = ui.TreeNode2D(label="x", children=[ui.TreeNode2D(label="y")])
+    states = node.button.texture_map
+
+    npt.assert_equal(sorted(states), ["default", "pressed"])
+    right = states["default"].data
+    down = states["pressed"].data
+    assert not np.array_equal(right, down)
+    npt.assert_array_equal(right[right[..., 3] > 0][0, :3], [229, 231, 235])
+
+
 def test_ui_tree2d_fixed_height_node_grows_for_larger_content():
     """A fixed-height node taller content pushes later rows down."""
     with _ui_scene() as (show_manager, scene):

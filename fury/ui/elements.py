@@ -4291,6 +4291,7 @@ class ListBoxItem2D(UI):
 
 
 _LABEL_FONT_SIZE = 18
+_TREE_ICON_COLOR = "#E5E7EB"
 
 
 def _collect_ui_elements(ui_element, *, skip=None):
@@ -4385,16 +4386,32 @@ def _load_icon(icon):
 
     Parameters
     ----------
-    icon : str or ndarray or None
-        Path or URL of the image, or the image data.
+    icon : str or dict or ndarray or None
+        Path or URL of the image, the image data, or a dictionary naming a
+        Lucide icon, ``{"icon": "folder", "color": "#FBBF24"}``, with the
+        color optional.
 
     Returns
     -------
     ndarray or None
         The image data, or None when no icon is given.
+
+    Raises
+    ------
+    ValueError
+        If a dictionary has no ``"icon"`` key.
+    FileNotFoundError
+        If a dictionary names an icon that is not in the Lucide pack.
     """
     if icon is None or isinstance(icon, np.ndarray):
         return icon
+    if isinstance(icon, dict):
+        if "icon" not in icon:
+            raise ValueError(f"The icon has no 'icon' key: {icon!r}.")
+        glyph = _lucide_glyph(icon["icon"])
+        color = normalize_colors(icon.get("color", _TREE_ICON_COLOR))[0][:3]
+        glyph[..., :3] = np.rint(color * 255)
+        return glyph
     return load_image(icon)
 
 
@@ -4413,9 +4430,11 @@ class TreeNode2D(UI):
         Label text of the node.
     children : list of TreeNode2D, optional
         Child nodes of the node.
-    icon : str or ndarray, optional
-        Path, URL or image data of the icon placed next to the label.
-    selected_icon : str or ndarray, optional
+    icon : str or dict or ndarray, optional
+        Path, URL or image data of the icon placed next to the label, or a
+        Lucide icon, ``{"icon": "folder", "color": "#FBBF24"}``, see
+        :class:`TexturedButton2D`.
+    selected_icon : str or dict or ndarray, optional
         Icon shown while the node is selected. When not given, ``icon`` is
         shown in both states.
     position : (float, float), optional
@@ -4577,8 +4596,8 @@ class TreeNode2D(UI):
         )
         self.button = TexturedButton2D(
             states={
-                "pressed": read_viz_icons(fname="minus.png"),
-                "default": read_viz_icons(fname="plus.png"),
+                "default": {"icon": "chevron-right", "color": _TREE_ICON_COLOR},
+                "pressed": {"icon": "chevron-down", "color": _TREE_ICON_COLOR},
             },
             size=(self._button_size(), self._button_size()),
             is_toggle=True,
@@ -5505,8 +5524,9 @@ class TreeNode2D(UI):
 
         Parameters
         ----------
-        icon : str or ndarray or None
-            Path, URL or image data of the icon. None removes the icon.
+        icon : str or dict or ndarray or None
+            Path, URL, image data or Lucide icon dictionary of the icon. None
+            removes the icon.
         """
         self.set_icon(icon)
 
@@ -5529,9 +5549,9 @@ class TreeNode2D(UI):
 
         Parameters
         ----------
-        selected_icon : str or ndarray or None
-            Path, URL or image data of the selected icon. None removes it,
-            so ``icon`` is shown in both states.
+        selected_icon : str or dict or ndarray or None
+            Path, URL, image data or Lucide icon dictionary of the selected
+            icon. None removes it, so ``icon`` is shown in both states.
         """
         self._icon_paths["selected"] = selected_icon
         self._icon_images["selected"] = _load_icon(selected_icon)
@@ -5544,9 +5564,10 @@ class TreeNode2D(UI):
 
         Parameters
         ----------
-        icon : str or ndarray or None
-            Path, URL or image data of the icon. None removes the icon.
-        selected_icon : str or ndarray, optional
+        icon : str or dict or ndarray or None
+            Path, URL, image data or Lucide icon dictionary of the icon. None
+            removes the icon.
+        selected_icon : str or dict or ndarray, optional
             Icon shown while the node is selected. When not given, the
             current selected icon is kept.
         """
@@ -5719,10 +5740,10 @@ class Tree2D(UI):
         If False, selecting a node deselects every other node of the tree.
     button_position : str, optional
         Position of the collapse/expand button, either 'start' or 'end'.
-    icon : str or ndarray, optional
-        Path, URL or image data of the icon placed next to the label of each
-        node built from ``structure``.
-    selected_icon : str or ndarray, optional
+    icon : str or dict or ndarray, optional
+        Path, URL, image data or Lucide icon dictionary of the icon placed
+        next to the label of each node built from ``structure``.
+    selected_icon : str or dict or ndarray, optional
         Icon shown while a node is selected. When not given, ``icon`` is
         shown in both states.
     scroll_bar_inactive_color : list of 3 floats, optional
