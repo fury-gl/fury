@@ -143,18 +143,21 @@ boids.add_event_handler(on_pick, "pointer_down")
 # ==============
 #
 # At each step, a few boids take the color of a random neighbor, so the
-# colors spread through the groups. ``swarm.neighbors[i, j]`` tells whether
-# boid ``j`` was a neighbor of boid ``i`` in the last step.
+# colors spread through the groups. ``swarm.neighbors`` is a sparse matrix in
+# CSR format: the neighbors of boid ``i`` in the last step are
+# ``indices[indptr[i]:indptr[i + 1]]``.
 
 
 def share_colors():
     """Let a few boids adopt the color of one of their neighbors."""
-    neighbors = swarm.neighbors
+    indptr, indices = swarm.neighbors.indptr, swarm.neighbors.indices
+    count = np.diff(indptr)
     # About 6% of the boids per unit of simulation time.
     adopt_chance = 0.06 * time_scale / fps
-    adopters = neighbors.any(axis=1) & (rng.random(num_boids) < adopt_chance)
-    chosen = (rng.random(neighbors.shape) * neighbors).argmax(axis=1)
-    boid_colors[adopters] = boid_colors[chosen[adopters]]
+    adopters = (count > 0) & (rng.random(num_boids) < adopt_chance)
+    # Pick one neighbor of each adopter at random.
+    offsets = (rng.random(adopters.sum()) * count[adopters]).astype(int)
+    boid_colors[adopters] = boid_colors[indices[indptr[:-1][adopters] + offsets]]
 
 
 ###############################################################################

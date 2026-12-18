@@ -3,6 +3,8 @@
 import itertools
 
 import numpy as np
+from scipy.sparse import csr_array
+from scipy.spatial import KDTree
 from scipy.spatial.distance import cdist
 
 # Distances below this are clamped to avoid dividing by zero.
@@ -157,6 +159,12 @@ class Swarm:
         Distance within which boids see each other.
     separation_radius : float, optional
         Distance within which boids, and obstacle surfaces, push a boid away.
+    neighbor_search : {"kdtree", "dense"}, optional
+        How boids find the boids around them. ``"kdtree"`` (default) uses
+        :class:`scipy.spatial.KDTree` to visit only nearby pairs, so memory
+        grows with the number of close pairs rather than with the square of
+        the swarm size. ``"dense"`` computes the distance between every pair
+        of boids, which can be faster for small swarms.
     cohesion_weight : float, optional
         Strength of the steering toward the neighbors' center.
     alignment_weight : float, optional
@@ -192,9 +200,11 @@ class Swarm:
         Current obstacle state, updated in place by :meth:`step`.
     attractor_positions, attractor_velocities : ndarray, shape (K, 3)
         Current attractor state, updated in place by :meth:`step`.
-    neighbors : ndarray, shape (N, N)
+    neighbors : scipy.sparse.csr_array, shape (N, N)
         ``neighbors[i, j]`` is True when boid ``j`` was a neighbor of boid
-        ``i`` during the last step. A boid is never its own neighbor.
+        ``i`` during the last step. A boid is never its own neighbor. The
+        neighbors of boid ``i`` are
+        ``neighbors.indices[neighbors.indptr[i]:neighbors.indptr[i + 1]]``.
 
     Examples
     --------
@@ -216,6 +226,7 @@ class Swarm:
         speed=1.0,
         neighbor_radius=12.5,
         separation_radius=3.0,
+        neighbor_search="kdtree",
         cohesion_weight=0.005,
         alignment_weight=0.1,
         separation_weight=0.5,
@@ -248,6 +259,12 @@ class Swarm:
         separation_radius : float, optional
             Distance within which boids, and obstacle surfaces, push a boid
             away.
+        neighbor_search : {"kdtree", "dense"}, optional
+            How boids find the boids around them. ``"kdtree"`` (default) uses
+            :class:`scipy.spatial.KDTree` to visit only nearby pairs, so
+            memory grows with the number of close pairs rather than with the
+            square of the swarm size. ``"dense"`` computes the distance
+            between every pair of boids, which can be faster for small swarms.
         cohesion_weight : float, optional
             Strength of the steering toward the neighbors' center.
         alignment_weight : float, optional
@@ -286,6 +303,9 @@ class Swarm:
         self.speed = speed
         self.neighbor_radius = neighbor_radius
         self.separation_radius = separation_radius
+        if neighbor_search not in ("kdtree", "dense"):
+            raise ValueError('neighbor_search must be "kdtree" or "dense".')
+        self.neighbor_search = neighbor_search
         self.cohesion_weight = cohesion_weight
         self.alignment_weight = alignment_weight
         self.separation_weight = separation_weight
@@ -309,7 +329,7 @@ class Swarm:
         self.attraction_weight = attraction_weight
 
         n_boids = len(self.positions)
-        self.neighbors = np.zeros((n_boids, n_boids), dtype=bool)
+        self.neighbors = csr_array((n_boids, n_boids), dtype=bool)
 
     @staticmethod
     def _mover_velocities(velocities, positions, name):
@@ -379,22 +399,34 @@ class Swarm:
             New velocities, with norm ``speed``.
         """
         pos, vel = self.positions, self.velocities
+        n_boids = len(pos)
 
-        dist = cdist(pos, pos)
-        np.fill_diagonal(dist, np.inf)
+        rows, cols, dist = self._close_pairs(
+            pos, max(self.neighbor_radius, self.separation_radius)
+        )
 
-        self.neighbors = dist <= self.neighbor_radius
-        count = self.neighbors.sum(axis=1, keepdims=True)
+        near = dist <= self.neighbor_radius
+        self.neighbors = csr_array(
+            (np.ones(np.count_nonzero(near), dtype=bool), (rows[near], cols[near])),
+            shape=(n_boids, n_boids),
+        )
+        count = np.diff(self.neighbors.indptr)[:, None]
         has_neighbors = count > 0
-        weights = self.neighbors / np.maximum(count, 1)
+        weights = csr_array(
+            (1.0 / count[rows[near], 0], (rows[near], cols[near])),
+            shape=(n_boids, n_boids),
+        )
         cohesion = np.where(has_neighbors, weights @ pos - pos, 0.0)
         alignment = np.where(has_neighbors, weights @ vel - vel, 0.0)
 
-        too_close = dist <= self.separation_radius
-        push = np.where(too_close, np.maximum(dist, _MIN_DISTANCE) ** -2, 0.0)
+        close = dist <= self.separation_radius
+        push = csr_array(
+            (np.maximum(dist[close], _MIN_DISTANCE) ** -2, (rows[close], cols[close])),
+            shape=(n_boids, n_boids),
+        )
         # sum_j push[i, j] * (pos[i] - pos[j]), without building the
-        # (N, N, 3) array of differences.
-        separation = push.sum(axis=1, keepdims=True) * pos - push @ pos
+        # (P, 3) array of differences.
+        separation = push.sum(axis=1)[:, None] * pos - push @ pos
 
         steer = (
             self.cohesion_weight * cohesion
@@ -413,6 +445,39 @@ class Swarm:
             self.speed * new_vel / np.maximum(norm, _MIN_DISTANCE),
             vel,
         )
+
+    def _close_pairs(self, pos, radius):
+        """
+        Find the pairs of distinct boids within ``radius`` of each other.
+
+        Parameters
+        ----------
+        pos : ndarray, shape (N, 3)
+            Boid positions.
+        radius : float
+            Search radius.
+
+        Returns
+        -------
+        rows, cols : ndarray, shape (P,)
+            Indices of the two boids of each pair. Every pair is listed in
+            both orders.
+        dist : ndarray, shape (P,)
+            Distance between the two boids of each pair.
+        """
+        if self.neighbor_search == "kdtree":
+            pairs = KDTree(pos).query_pairs(radius, output_type="ndarray")
+            first, second = pairs[:, 0], pairs[:, 1]
+            dist = np.linalg.norm(pos[first] - pos[second], axis=1)
+            return (
+                np.concatenate([first, second]),
+                np.concatenate([second, first]),
+                np.concatenate([dist, dist]),
+            )
+        dist = cdist(pos, pos)
+        np.fill_diagonal(dist, np.inf)
+        rows, cols = np.nonzero(dist <= radius)
+        return rows, cols, dist[rows, cols]
 
     def _avoid_obstacles(self):
         """

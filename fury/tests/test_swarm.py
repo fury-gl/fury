@@ -77,7 +77,7 @@ def test_swarm_lone_boid_moves_straight_at_constant_speed():
         swarm.step()
     npt.assert_allclose(swarm.positions, [[0, 0, 10]])
     npt.assert_allclose(swarm.velocities, [[0, 0, 2]])
-    assert not swarm.neighbors.any()
+    assert swarm.neighbors.nnz == 0
 
     swarm.step(dt=0.25)
     npt.assert_allclose(swarm.positions, [[0, 0, 10.5]])
@@ -88,7 +88,7 @@ def test_swarm_cohesion_pulls_neighbors_together():
         [[-4, 0, 0], [4, 0, 0]], [[0, 0, 1], [0, 0, 1]], cohesion_weight=0.05
     )
     swarm.step()
-    npt.assert_array_equal(swarm.neighbors, [[False, True], [True, False]])
+    npt.assert_array_equal(swarm.neighbors.toarray(), [[False, True], [True, False]])
     assert np.ptp(swarm.positions[:, 0]) < 8
 
     far = _swarm(
@@ -96,6 +96,24 @@ def test_swarm_cohesion_pulls_neighbors_together():
     )
     far.step()
     npt.assert_allclose(far.positions[:, 0], [-40, 40])
+
+
+def test_swarm_neighbor_searches_agree():
+    rng = np.random.default_rng(0)
+    args = (rng.uniform(-30, 30, (80, 3)), rng.uniform(-1, 1, (80, 3)))
+    kwargs = {
+        "obstacle_positions": rng.uniform(-30, 30, (3, 3)),
+        "attractor_positions": rng.uniform(-30, 30, (2, 3)),
+    }
+    dense = Swarm(*args, neighbor_search="dense", **kwargs)
+    kdtree = Swarm(*args, neighbor_search="kdtree", **kwargs)
+    for _ in range(10):
+        dense.step(dt=0.5)
+        kdtree.step(dt=0.5)
+    assert dense.neighbors.nnz > 0
+    npt.assert_array_equal(kdtree.neighbors.toarray(), dense.neighbors.toarray())
+    npt.assert_allclose(kdtree.positions, dense.positions, atol=1e-9)
+    npt.assert_allclose(kdtree.velocities, dense.velocities, atol=1e-9)
 
 
 def test_swarm_alignment_matches_headings():
@@ -204,3 +222,5 @@ def test_swarm_rejects_bad_shapes():
             attractor_positions=np.zeros((2, 3)),
             attractor_velocities=np.zeros((1, 3)),
         )
+    with pytest.raises(ValueError):
+        Swarm(np.zeros((3, 3)), np.zeros((3, 3)), neighbor_search="grid")
