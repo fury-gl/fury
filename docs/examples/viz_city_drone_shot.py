@@ -3,29 +3,16 @@
 City Drone Shot: Cinematic Flythrough in FURY
 =============================================
 
-A cinematic drone fly-through of a procedurally generated 3D city using
-FURY's ``fury.motion`` animation system. The camera path is defined via
-``CameraAnimation`` keyframes sampled from one smooth closed route, flown at a
-gently changing speed. It chases a car, spirals up a skyscraper, loops beside its
-roof, dives into a street and barrel-rolls on the way back.
-
-Static city geometry (thousands of road tiles and buildings) is heavily optimized
-using NumPy concatenation to batch them into a road actor and a grid of building chunks,
-enabling buttery smooth rendering and allowing for high-density animated traffic.
-
-A custom pure-Python/NumPy OBJ parser is used to completely eliminate VTK
-dependencies while preserving UV texture coordinates.
-
-The drone never enters a building: its route is baked once at start-up into a
-dense path that rises smoothly over anything in the way, so playback stays
-smooth with no per-frame collision response.
+In this tutorial we build a procedural city from Kenney models and fly a drone
+camera through it with FURY's ``fury.motion`` animation system. The drone chases
+a car, spirals up a skyscraper, loops beside its roof, dives into a street and
+barrel-rolls on the way back.
 
 The models come from Kenney's Car Kit, City Kit (Commercial) and City Kit (Roads)
 packs (CC0, https://kenney.nl/assets). ``polyxios`` downloads them from the
 ``polyxios-data`` catalog on first use and reuses the cached copies after that.
 """
 
-import logging
 import os
 
 import numpy as np
@@ -42,15 +29,13 @@ from fury.motion import (
     linear_interpolator,
 )
 
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
-
 ###############################################################################
-# Assets
-# ======
+# Step 1: Fetch the Kenney models
+# -------------------------------
 # Each Kenney model is published as ``kenney-<name>.obj`` with a companion
 # archive that ``polyxios`` unpacks into a ``kenney-<name>`` folder next to it,
-# holding the pack's ``colormap.png`` texture.
+# holding the pack's ``colormap.png`` texture. ``px.fetch`` returns the cached
+# path, downloading the pair the first time it is called.
 
 
 def model_path(filename):
@@ -90,8 +75,11 @@ def texture_path(filename):
 
 
 ###############################################################################
-# Model Loading & Optimization Helpers
-# ====================================
+# Step 2: Load the models and batch placed copies
+# -----------------------------------------------
+# ``load_obj`` turns an OBJ file into flat triangle arrays. Placed copies of a
+# model share those arrays, so thousands of road tiles and buildings can be
+# concatenated into a single actor before FURY draws them.
 
 _MODEL_CACHE = {}
 
@@ -312,9 +300,8 @@ def create_car(filename, *, position=(0.0, 0.0, 0.0), rotation_y=0.0):
 
 
 ###############################################################################
-# Scene Setup
-# ===========
-
+# Step 3: Create the scene
+# ------------------------
 scene = window.Scene()
 # Soft daylight sky
 scene.background = (0.70, 0.84, 0.93)
@@ -333,7 +320,13 @@ sunlight.local.position = (-400.0, 700.0, -300.0)
 scene.add(sunlight)
 
 ###############################################################################
-# City Layout Constants
+# Step 4: Build the city
+# ----------------------
+# The city sits on a grid with a road crossing at every block corner and straight
+# road tiles stretched between them. Buildings are scattered inside each block
+# after being pulled clear of the roads and checked against their neighbours.
+# Grouping them into chunks by position lets the drone hide whole chunks that
+# are outside its view.
 
 np.random.seed(42)
 
@@ -362,10 +355,6 @@ CAR_MODELS = [
     "hatchback-sports.obj",
     "ambulance.obj",
 ]
-
-###############################################################################
-# Roads & Buildings Generation (Batched)
-# ======================================
 
 
 def generate_static_city():
@@ -529,13 +518,13 @@ def generate_static_city():
         )
     )
 
-    logger.info(f"Batching {len(road_instances)} road tiles...")
+    print(f"Batching {len(road_instances)} road tiles...")
     roads_actor = create_batched_actor(road_instances)
     # Enable backface culling so we don't render the inside of models
     roads_actor.material.side = "front"
     scene.add(roads_actor)
 
-    logger.info(f"Batching {len(building_instances)} buildings...")
+    print(f"Batching {len(building_instances)} buildings...")
     bounds = np.array(building_bounds, dtype=np.float64)
 
     # Split buildings into chunks so off-screen parts of the city can be skipped
@@ -585,7 +574,9 @@ def update_visible_chunks(camera):
         The camera whose view decides which chunks are drawn.
     """
     m = np.asarray(camera.camera_matrix)
-    planes = np.array([m[3] + m[0], m[3] - m[0], m[3] + m[1], m[3] - m[1], m[3] - m[2]])
+    planes = np.array(
+        [m[3] + m[0], m[3] - m[0], m[3] + m[1], m[3] - m[1], m[2], m[3] - m[2]]
+    )
     # For each plane test the box corner furthest along that plane's normal
     corners = np.where(
         planes[:, :3] >= 0, CHUNK_MAXS[:, None, :], CHUNK_MINS[:, None, :]
@@ -596,12 +587,17 @@ def update_visible_chunks(camera):
 
 
 ###############################################################################
-# Drone Flight Path
-# =================
+# Step 5: Plan a drone route that clears the buildings
+# ----------------------------------------------------
 # The route is a list of waypoints joined into one closed spline. Instead of
 # timing each waypoint by hand, the drone flies along the curve at a speed that
 # only ramps gently, so it never lurches between waypoints. Where it looks and
 # how it rolls are derived from the same curve, which keeps every stunt smooth.
+#
+# Before playback the spline is sampled densely and any point over a building
+# footprint is raised above its roof. The lift is eased in and out along the
+# loop, so the baked path never enters a building and playback needs no
+# per-frame collision check.
 
 ANIMATION_DURATION = 45.0
 SAMPLE_RATE = 30.0  # Camera samples per second of the loop
@@ -999,7 +995,17 @@ def time_route(route, duration, sample_rate):
     return times, positions, shot[np.clip(index, 0, len(shot) - 1)]
 
 
-def aim_camera(route, points, times, positions, shots, hero_wrap, sample_rate):
+###############################################################################
+# Step 6: Aim the camera
+# ----------------------
+# ``aim_camera`` blends three things to look at: the hero car during the chase,
+# the path ahead on open shots, and the tower during the spiral. A barrel roll
+# is layered on top for the street run.
+
+
+def aim_camera(
+    route, points, times, positions, shots, hero_wrap, sample_rate, duration
+):
     """
     Work out where the camera looks and which way is up along the flight.
 
@@ -1019,6 +1025,8 @@ def aim_camera(route, points, times, positions, shots, hero_wrap, sample_rate):
         Time at which the hero car jumps back to the start of the avenue.
     sample_rate : float
         Samples per second.
+    duration : float
+        Length of the loop in seconds.
 
     Returns
     -------
@@ -1048,7 +1056,7 @@ def aim_camera(route, points, times, positions, shots, hero_wrap, sample_rate):
     # Where each shot looks: at the hero car, ahead along the path, or in at
     # the tower. Blending the choices over time keeps the view from snapping.
     hero_z = HERO_START_Z + CHASE_SPEED * np.where(
-        times < hero_wrap, times, times - len(times) / sample_rate
+        times < hero_wrap, times, times - duration
     )
     car = np.stack(
         [np.full_like(times, HERO_LANE), np.full_like(times, 3.0), hero_z], axis=1
@@ -1114,6 +1122,7 @@ CAMERA_FOCALS, CAMERA_UPS = aim_camera(
     CAMERA_SHOTS,
     HERO_WRAP,
     SAMPLE_RATE,
+    ANIMATION_DURATION,
 )
 
 
@@ -1145,8 +1154,11 @@ camera_anim.set_view_up_keyframes(as_keyframes(CAMERA_UPS))
 
 
 ###############################################################################
-# Animated Traffic (Kenney Car Kit + fury.motion Animation)
-# =========================================================
+# Step 7: Animate the traffic
+# ---------------------------
+# Every car gets its own ``Animation`` along its lane, wrapping at the far end
+# so the loop stays seamless. The hero car drives at ``CHASE_SPEED`` and the
+# drone's chase shot matches it.
 
 TRAFFIC_EXTENT = 900.0  # Cars wrap around this far out, well beyond the city edge
 NUM_CARS = 75
@@ -1242,14 +1254,16 @@ for lane_id, (is_x_axis, lane, direction) in enumerate(lanes):
         car_anim.set_position_interpolator(linear_interpolator)
         car_animations.append(car_anim)
 
-logger.info(f"Created {len(car_animations)} animated Kenney cars")
+print(f"Created {len(car_animations)} animated Kenney cars")
 
 
 def on_camera_update(time):
     """
     Apply the camera setup that must follow every camera update.
 
-    The callback also runs in FURY's recorder, which renders with its own camera.
+    The callback also runs in FURY's recorder, which renders with its own show
+    manager and camera and never reaches the ``before_render`` handler from
+    ``keep_chunks_culled``, so the building chunks are culled here as well.
 
     Parameters
     ----------
@@ -1278,6 +1292,12 @@ def keep_chunks_culled(show_manager):
         lambda _event: update_visible_chunks(camera), "before_render"
     )
 
+
+###############################################################################
+# Step 8: Play the loop
+# ---------------------
+# ``Timeline`` groups the camera and car animations so they share one clock. Its
+# playback panel lets us pause, scrub and change speed while the loop runs.
 
 timeline = Timeline(playback_panel=True, loop=True)
 timeline.add_animation(camera_anim)
