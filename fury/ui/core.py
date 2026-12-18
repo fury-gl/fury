@@ -24,6 +24,17 @@ from fury.ui.helpers import (
 )
 
 
+def _ignore_wheel(event):
+    """
+    Ignore a wheel event, the default ``on_wheel`` callback of a UI element.
+
+    Parameters
+    ----------
+    event : WheelEvent
+        The PyGfx wheel event object.
+    """
+
+
 class UI(metaclass=abc.ABCMeta):
     """
     An umbrella class for all UI elements.
@@ -131,7 +142,7 @@ class UI(metaclass=abc.ABCMeta):
         self.on_dishover = lambda event: None
         self.on_focus = lambda event: None
         self.on_blur = lambda event: None
-        self.on_wheel = lambda event: None
+        self.on_wheel = _ignore_wheel
 
     def reset_interaction_state(self):
         """Cancel held mouse input and invalidate hover without changing focus."""
@@ -766,7 +777,6 @@ class Rectangle2D(UI):
         """
         w = max(size[0], 1)
         h = max(size[1], 1)
-        size = (w, h)
         self.actor.geometry = plane_geometry(width=w, height=h)
         self._update_actors_position()
 
@@ -1768,7 +1778,6 @@ class TextBlock2D(UI):
         """Update the text actor alignment within the bounding box."""
         updated_text_position = [0, 0]
 
-        horiz_anchor = ""
         if self.justification.lower() == "left":
             self.actor.text_align = "left"
             horiz_anchor = "left"
@@ -1787,7 +1796,6 @@ class TextBlock2D(UI):
             msg = "Text can only be justified left, center and right."
             raise ValueError(msg)
 
-        vert_anchor = ""
         if self.vertical_justification.lower() == "top":
             vert_anchor = "top"
             updated_text_position[1] = self.boundingbox[1]
@@ -2140,8 +2148,6 @@ class Button2D(UI):
         if self.child:
             if not isinstance(self.child, UI):
                 return [self.child]
-            else:
-                self._children.append(self.child)
         return []
 
 

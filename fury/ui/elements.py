@@ -369,6 +369,7 @@ class TexturedButton2D(Button2D):
         """Set up the internal mesh actor."""
         dummy_img = np.zeros((1, 1, 4), dtype=np.uint8)
         self.child = ImageContainer2D(img_path=dummy_img, size=self._dims)
+        self._children.append(self.child)
         self.handle_events(self.child.actor)
 
     def update_visual_state(self):
@@ -548,6 +549,7 @@ class TextButton2D(Button2D):
             justification="center",
             vertical_justification="middle",
         )
+        self._children.append(self.child)
         self.handle_events(self.child.actor)
         self.handle_events(self.child.background.actor)
 
@@ -2001,15 +2003,39 @@ class LineDoubleSlider2D(UI):
             height = self._length
         return np.array([width, height])
 
+    @property
+    def z_order(self):
+        """
+        Get the Z-order of the slider.
+
+        Returns
+        -------
+        int
+            Z-order of the slider.
+        """
+        return self._z_order
+
+    @z_order.setter
+    def z_order(self, z_order):
+        """
+        Set the Z-order of the slider, keeping handles and labels on top.
+
+        Parameters
+        ----------
+        z_order : int
+            The new Z-order.
+        """
+        if z_order == getattr(self, "_z_order", None):
+            return
+        UI.z_order.fset(self, z_order)
+        for handle in self.handles:
+            handle.z_order = z_order + 1
+        for text in self.texts:
+            text.z_order = z_order + 2
+
     def _update_actors_position(self):
         """Update the position of the track and handle actors."""
         pos = self.get_position(x_anchor=Anchor.LEFT, y_anchor=Anchor.TOP)
-
-        self.track.z_order = self.z_order
-        for i in range(2):
-            self.handles[i].z_order = self.z_order + 1
-            self.texts[i].z_order = self.z_order + 2
-
         self.track.set_position(
             pos + self.size / 2, x_anchor=Anchor.CENTER, y_anchor=Anchor.CENTER
         )
@@ -2638,44 +2664,38 @@ class RangeSlider(UI):
         numpy.ndarray
             The width and height of the component.
         """
-        w1, h1 = self.range_slider.size
-        w2, h2 = self.value_slider.size
+        range_offset, value_offset = self._slider_offsets()
+        width = max(
+            range_offset[0] + self.range_slider.size[0],
+            value_offset[0] + self.value_slider.size[0],
+        )
+        height = max(
+            range_offset[1] + self.range_slider.size[1],
+            value_offset[1] + self.value_slider.size[1],
+        )
+        return np.array([width, height])
 
-        orig_pos_x = min(self.range_slider_center[0], self.value_slider_center[0])
-        orig_pos_y = min(self.range_slider_center[1], self.value_slider_center[1])
+    def _slider_offsets(self):
+        """
+        Return where the two sliders sit relative to the component.
 
-        rel_range_x = self.range_slider_center[0] - orig_pos_x
-        rel_range_y = self.range_slider_center[1] - orig_pos_y
-
-        rel_value_x = self.value_slider_center[0] - orig_pos_x
-        rel_value_y = self.value_slider_center[1] - orig_pos_y
-
-        w = max(rel_range_x + w1, rel_value_x + w2)
-        h = max(rel_range_y + h1, rel_value_y + h2)
-
-        return np.array([w, h])
+        Returns
+        -------
+        tuple of ndarray
+            Offsets of the range slider and the value slider from the
+            top-left corner of the component.
+        """
+        range_center = np.asarray(self.range_slider_center, dtype=float)
+        value_center = np.asarray(self.value_slider_center, dtype=float)
+        origin = np.minimum(range_center, value_center)
+        return range_center - origin, value_center - origin
 
     def _update_actors_position(self):
         """Update the position of the internal sliders."""
         pos = self.get_position(x_anchor=Anchor.LEFT, y_anchor=Anchor.TOP)
-        orig_pos_x = min(self.range_slider_center[0], self.value_slider_center[0])
-        orig_pos_y = min(self.range_slider_center[1], self.value_slider_center[1])
-
-        rel_range = np.array(
-            [
-                self.range_slider_center[0] - orig_pos_x,
-                self.range_slider_center[1] - orig_pos_y,
-            ]
-        )
-        rel_value = np.array(
-            [
-                self.value_slider_center[0] - orig_pos_x,
-                self.value_slider_center[1] - orig_pos_y,
-            ]
-        )
-
-        self.range_slider.set_position(pos + rel_range)
-        self.value_slider.set_position(pos + rel_value)
+        range_offset, value_offset = self._slider_offsets()
+        self.range_slider.set_position(pos + range_offset)
+        self.value_slider.set_position(pos + value_offset)
 
     def range_slider_handle_move_callback(self, ui):
         """
@@ -4015,6 +4035,7 @@ class ListBox2D(UI):
         for slot in self.slots[len(values_to_show) :]:
             slot.element = None
             slot.set_visibility(False)
+            slot.resize((self.slot_width, 0))
             slot.deselect()
 
     def update_scrollbar(self):

@@ -1,5 +1,7 @@
 """Test for components module."""
 
+import contextlib
+import logging
 from os.path import join as pjoin
 import warnings
 
@@ -3949,3 +3951,192 @@ def test_moving_picker_moves_handles():
     npt.assert_allclose(
         picker.sv_handle.get_position(**CENTER), before + [200, 150], atol=1e-6
     )
+
+
+@contextlib.contextmanager
+def _ui_scene():
+    """Yield an offscreen ShowManager and its scene, then close it."""
+    ui.UIContext.hot_ui = None
+    ui.UIContext.active_ui = None
+    scene = window.Scene(background=(0, 0, 0))
+    show_manager = window.ShowManager(
+        scene=scene, size=(400, 600), window_type="offscreen", pixel_ratio=1
+    )
+    try:
+        yield show_manager, scene
+    finally:
+        show_manager.close()
+        ui.UIContext.hot_ui = None
+        ui.UIContext.active_ui = None
+
+
+def _render_show_manager(show_manager):
+    """Render the scene and return the snapshot."""
+    show_manager.render()
+    show_manager.window.draw()
+    return show_manager.snapshot()
+
+
+def _target_at(show_manager, x, y):
+    """Render, then return the object drawn at (x, y) after hovering it."""
+    _render_show_manager(show_manager)
+    target = show_manager.renderer.get_pick_info((x, y))["world_object"]
+    show_manager.renderer.dispatch_event(
+        window.PointerEvent(
+            type=window.EventType.POINTER_ENTER, x=x, y=y, target=target
+        )
+    )
+    return target
+
+
+def _pointer(show_manager, event_type, x, y, target):
+    """Dispatch one left-button pointer event to a target."""
+    show_manager.renderer.dispatch_event(
+        window.PointerEvent(type=event_type, x=x, y=y, target=target, button=1)
+    )
+
+
+def _drag_from(show_manager, start, end):
+    """Press at start, drag to end and release, over what is drawn at start."""
+    target = _target_at(show_manager, *start)
+    _pointer(show_manager, window.EventType.POINTER_DOWN, *start, target)
+    _pointer(show_manager, window.EventType.POINTER_DRAG, *end, target)
+    _pointer(show_manager, window.EventType.POINTER_UP, *end, target)
+
+
+def _center(ui_element):
+    """Return the center of a UI element in canvas coordinates."""
+    return tuple(ui_element.get_position() + ui_element.size / 2)
+
+
+def test_line_double_slider_2d_keeps_layers_when_z_order_is_set_again():
+    """Setting the same z_order twice keeps handles above the track."""
+    slider = ui.LineDoubleSlider2D(length=100)
+
+    slider.z_order = 4
+    slider.z_order = 4
+
+    npt.assert_equal([handle.z_order for handle in slider.handles], [5, 5])
+    npt.assert_equal([text.z_order for text in slider.texts], [6, 6])
+
+
+def test_combobox2d_menu_opens_below_its_position():
+    """The ComboBox2D panel starts at the combo box's own position."""
+    with _ui_scene() as (_, scene):
+        combobox = ui.ComboBox2D(
+            items=["A", "B", "C"], position=(30, 30), size=(200, 150)
+        )
+        scene.add(combobox)
+
+        npt.assert_array_equal(combobox.panel.get_position(), (30, 30))
+
+
+def test_range_slider_set_position_moves_sub_sliders():
+    """Moving a RangeSlider moves both of its sliders by the same amount."""
+    slider = ui.RangeSlider(
+        range_slider_center=(0, 60), value_slider_center=(0, 0), length=200
+    )
+    range_start = slider.range_slider.get_position().copy()
+    value_start = slider.value_slider.get_position().copy()
+    origin = slider.get_position().copy()
+
+    slider.set_position((150, 220))
+
+    shift = np.array((150, 220)) - origin
+    npt.assert_array_equal(slider.range_slider.get_position(), range_start + shift)
+    npt.assert_array_equal(slider.value_slider.get_position(), value_start + shift)
+
+
+@pytest.mark.parametrize(
+    "justification, vertical_justification",
+    [("left", "top"), ("center", "middle"), ("right", "bottom")],
+)
+def test_textblock2d_text_stays_inside_its_box(justification, vertical_justification):
+    """Justified text is drawn inside its bounding box on the matching side."""
+    with _ui_scene() as (show_manager, scene):
+        position, size = (60, 60), (240, 120)
+        text = ui.TextBlock2D(
+            text="Tree",
+            position=position,
+            size=size,
+            font_size=20,
+            color=(1, 1, 1),
+            bg_color=(0, 0, 0),
+            justification=justification,
+            vertical_justification=vertical_justification,
+        )
+        scene.add(text)
+
+        image = _render_show_manager(show_manager)
+        rows, columns = np.nonzero(image[..., :3].max(axis=-1) > 128)
+
+        assert rows.size > 0
+        assert columns.min() >= position[0] and columns.max() < position[0] + size[0]
+        assert rows.min() >= position[1] and rows.max() < position[1] + size[1]
+        horizontal = (columns.mean() - position[0]) / size[0]
+        vertical = (rows.mean() - position[1]) / size[1]
+        expected = {"left": 0.0, "center": 0.5, "right": 1.0}[justification]
+        expected_vertical = {"top": 0.0, "middle": 0.5, "bottom": 1.0}[
+            vertical_justification
+        ]
+        assert abs(horizontal - expected) < 0.35
+        assert abs(vertical - expected_vertical) < 0.35
+
+
+def test_textblock2d_background_forwards_drag():
+    """Dragging the background of a TextBlock2D reaches its drag callback."""
+    with _ui_scene() as (show_manager, scene):
+        text = ui.TextBlock2D(
+            text="Drag", position=(60, 60), size=(200, 60), bg_color=(0.2, 0.2, 0.2)
+        )
+        scene.add(text)
+        drags = []
+        text.on_left_mouse_button_dragged = lambda event: drags.append(
+            (event.x, event.y)
+        )
+
+        _drag_from(show_manager, (250, 110), (270, 130))
+
+        npt.assert_equal(drags, [(270, 130)])
+
+
+def test_line_double_slider_2d_layers_follow_z_order():
+    """Handles and labels of a LineDoubleSlider2D stay above its track."""
+    slider = ui.LineDoubleSlider2D(length=100)
+
+    slider.z_order = 4
+
+    npt.assert_equal(slider.track.z_order, 4)
+    npt.assert_equal([handle.z_order for handle in slider.handles], [5, 5])
+    npt.assert_equal([text.z_order for text in slider.texts], [6, 6])
+
+
+def test_listbox2d_empty_slot_click_and_size(caplog):
+    """
+    Empty ListBox2D slots stay collapsed and ignore clicks without errors.
+
+    The click goes straight to the collapsed slot, since a 1 px slot cannot be
+    picked reliably; it checks the guard against clicks on empty slots.
+    """
+    with _ui_scene() as (show_manager, scene):
+        listbox = ui.ListBox2D(values=["One"], size=(150, 150))
+        scene.add(listbox)
+        empty_slot = listbox.slots[-1]
+        selections = []
+        listbox.on_change = lambda: selections.append(list(listbox.selected))
+
+        listbox.set_visibility(False)
+        listbox.set_visibility(True)
+        assert empty_slot.size[1] <= 1
+        x, y = _center(empty_slot)
+        _render_show_manager(show_manager)
+        with caplog.at_level(logging.ERROR):
+            for event_type in (
+                window.EventType.POINTER_DOWN,
+                window.EventType.POINTER_UP,
+            ):
+                _pointer(show_manager, event_type, x, y, empty_slot.background.actor)
+
+        npt.assert_equal(listbox.selected, [])
+        npt.assert_equal(selections, [])
+        npt.assert_equal([record.getMessage() for record in caplog.records], [])
