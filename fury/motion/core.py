@@ -63,11 +63,12 @@ class Animation:
         # self._transform = Transform()
         self._general_callbacks = []
         self._record_callback = None
+        self._record_callback_inherited = False
         # Adding actors to the animation
         if actors is not None:
             self.add_actor(actors)
 
-    def _set_record_callback(self, callback):
+    def _set_record_callback(self, callback, *, inherited=False):
         """
         Set recording callback on this animation and its descendants.
 
@@ -75,10 +76,21 @@ class Animation:
         ----------
         callback : callable or None
             Function used to record this animation, or None to clear it.
+        inherited : bool, optional
+            Whether the callback was inherited from a parent animation or
+            Timeline.
         """
+        if (
+            inherited
+            and self._record_callback is not None
+            and not self._record_callback_inherited
+        ):
+            return
+
         self._record_callback = callback
+        self._record_callback_inherited = inherited if callback is not None else False
         for animation in self._animations:
-            animation._set_record_callback(callback)
+            animation._set_record_callback(callback, inherited=True)
 
     def update_duration(self):
         """
@@ -965,7 +977,7 @@ class Animation:
         timeline = self.timeline
         for child_animation in animations:
             child_animation.parent_animation = self
-            child_animation._set_record_callback(self._record_callback)
+            child_animation._set_record_callback(self._record_callback, inherited=True)
             child_animation.update_motion_path()
             self._animations.append(child_animation)
             if timeline is not None:
@@ -1112,6 +1124,8 @@ class Animation:
         for animation in self._animations:
             animation.parent_animation = None
             animation.timeline = None
+            if animation._record_callback_inherited:
+                animation._set_record_callback(None, inherited=True)
         self._animations.clear()
         self.update_duration()
         if timeline is not None:
