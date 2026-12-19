@@ -138,7 +138,6 @@
     gap: 0.5rem;
     margin-bottom: 1rem;
     border-bottom: 1px solid var(--fury-line);
-    padding-bottom: 0.5rem;
 }
 
 .install-widget__tab {
@@ -149,7 +148,9 @@
     font-weight: 600;
     cursor: pointer;
     padding: 0.35rem 0.85rem;
-    border-radius: var(--fury-radius-sm);
+    border-radius: var(--fury-radius-sm) var(--fury-radius-sm) 0 0;
+    margin-bottom: -1px; /* the selected tab's underline covers the divider */
+    border-bottom: 2px solid transparent;
     transition: color var(--fury-speed), background-color var(--fury-speed);
     font-family: var(--fury-font-mono);
 }
@@ -161,7 +162,7 @@
 .install-widget__tab.active {
     color: var(--fury-ink);
     background: var(--fury-red-soft);
-    box-shadow: inset 0 0 0 1px var(--fury-red-line);
+    border-bottom-color: var(--fury-red);
 }
 
 .install-widget__panel {
@@ -746,7 +747,7 @@ html[data-theme="dark"] .fury-example-card {
 .fury-cta .install-widget__tab.active {
     color: #ffffff;
     background: rgba(255, 255, 255, 0.15);
-    box-shadow: none;
+    border-bottom-color: #ffffff;
 }
 
 .fury-cta .install-widget__tab:focus-visible,
@@ -1072,6 +1073,7 @@ html[data-theme="dark"] .fury-community__logo-card {
 
     /* Icon-only copy button, so the commands keep to one line */
     .install-block {
+        position: relative;
         padding: 1rem;
         gap: 0.75rem;
         font-size: 0.85rem;
@@ -1083,6 +1085,24 @@ html[data-theme="dark"] .fury-community__logo-card {
 
     .install-block__copy-label {
         display: none;
+    }
+
+    /* "Copied!" covers the end of the command instead of reflowing it */
+    .install-block__copy-button.is-copy-success .install-block__copy-label {
+        display: flex;
+        align-items: center;
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        right: 2.25rem; /* clear of the icon */
+        margin: 0;
+        max-width: none;
+        padding: 0 0.25rem 0 0.75rem;
+        background: var(--fury-terminal);
+    }
+
+    .fury-cta .install-block__copy-button.is-copy-success .install-block__copy-label {
+        background: #690000; /* the band's red under the block's 40% black */
     }
 
     .fury-community__logo-card {

@@ -10,12 +10,24 @@ function homepageCopyToClipboard(btn) {
 
     if (!text) return;
 
+    // Font Awesome swaps the <i> for an <svg> with sizing classes of its own, so
+    // look the icon up each time and change only the glyph classes.
+    var setCheckIcon = function (checked) {
+        var icon = btn.querySelector("i, svg");
+        if (!icon) return;
+        icon.classList.remove("fa-regular", "fa-copy", "fa-solid", "fa-check");
+        icon.classList.add(checked ? "fa-solid" : "fa-regular", checked ? "fa-check" : "fa-copy");
+    };
+
     var showSuccess = function () {
-        var icon = btn.querySelector("i");
-        if (icon) icon.className = "fa-solid fa-check";
+        if (btn.classList.contains("is-copy-success")) return;
+        var label = btn.getAttribute("aria-label");
+        setCheckIcon(true);
+        btn.setAttribute("aria-label", "Copied");
         btn.classList.add("is-copy-success");
         setTimeout(function () {
-            if (icon) icon.className = "fa-regular fa-copy";
+            setCheckIcon(false);
+            btn.setAttribute("aria-label", label);
             btn.classList.remove("is-copy-success");
         }, 2000);
     };
@@ -320,7 +332,8 @@ document.addEventListener("DOMContentLoaded", function() {
 
 /**
  * Handle tabs for the install widgets. Picking a tool in one widget selects it
- * in all of them, so the page always shows the same command.
+ * in all of them, so the page always shows the same command. Arrow keys, Home
+ * and End move between the tabs of the focused widget.
  */
 document.addEventListener("DOMContentLoaded", function() {
     var tabs = document.querySelectorAll(".install-widget__tab");
@@ -331,6 +344,7 @@ document.addEventListener("DOMContentLoaded", function() {
             var selected = tab.getAttribute("data-tool") === tool;
             tab.classList.toggle("active", selected);
             tab.setAttribute("aria-selected", selected ? "true" : "false");
+            tab.tabIndex = selected ? 0 : -1;
         });
         panels.forEach(function(panel) {
             panel.classList.toggle("active", panel.getAttribute("data-tool") === tool);
@@ -340,6 +354,19 @@ document.addEventListener("DOMContentLoaded", function() {
     tabs.forEach(function(tab) {
         tab.addEventListener("click", function() {
             selectTool(tab.getAttribute("data-tool"));
+        });
+        tab.addEventListener("keydown", function(event) {
+            var siblings = Array.from(tab.parentElement.children);
+            var last = siblings.length - 1;
+            var index = siblings.indexOf(tab);
+            if (event.key === "ArrowRight") index = index === last ? 0 : index + 1;
+            else if (event.key === "ArrowLeft") index = index === 0 ? last : index - 1;
+            else if (event.key === "Home") index = 0;
+            else if (event.key === "End") index = last;
+            else return;
+            event.preventDefault();
+            siblings[index].focus();
+            selectTool(siblings[index].getAttribute("data-tool"));
         });
     });
 });

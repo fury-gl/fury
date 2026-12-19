@@ -27,7 +27,7 @@
 <div class="install-widget">
     <div class="install-widget__tabs" role="tablist" aria-label="Installation commands">
         {% for tool, command in commands %}
-        <button class="install-widget__tab{{ ' active' if loop.first }}" type="button" role="tab" id="{{ name }}-tab-{{ tool }}" data-tool="{{ tool }}" aria-selected="{{ 'true' if loop.first else 'false' }}" aria-controls="{{ name }}-{{ tool }}">{{ tool }}</button>
+        <button class="install-widget__tab{{ ' active' if loop.first }}" type="button" role="tab" id="{{ name }}-tab-{{ tool }}" data-tool="{{ tool }}" aria-selected="{{ 'true' if loop.first else 'false' }}" aria-controls="{{ name }}-{{ tool }}"{{ ' tabindex="-1"' if not loop.first }}>{{ tool }}</button>
         {% endfor %}
     </div>
     {% for tool, command in commands %}
