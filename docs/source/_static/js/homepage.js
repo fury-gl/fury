@@ -319,32 +319,27 @@ document.addEventListener("DOMContentLoaded", function() {
 });
 
 /**
- * Handle tabs for the installation commands section.
+ * Handle tabs for the install widgets. Picking a tool in one widget selects it
+ * in all of them, so the page always shows the same command.
  */
 document.addEventListener("DOMContentLoaded", function() {
-    var terminalTabs = document.querySelectorAll(".fury-cta__tab");
-    if (!terminalTabs.length) return;
+    var tabs = document.querySelectorAll(".install-widget__tab");
+    var panels = document.querySelectorAll(".install-widget__panel");
 
-    terminalTabs.forEach(function(tab) {
+    function selectTool(tool) {
+        tabs.forEach(function(tab) {
+            var selected = tab.getAttribute("data-tool") === tool;
+            tab.classList.toggle("active", selected);
+            tab.setAttribute("aria-selected", selected ? "true" : "false");
+        });
+        panels.forEach(function(panel) {
+            panel.classList.toggle("active", panel.getAttribute("data-tool") === tool);
+        });
+    }
+
+    tabs.forEach(function(tab) {
         tab.addEventListener("click", function() {
-            var targetId = this.getAttribute("data-target");
-
-            // Remove active class from all tabs and contents
-            document.querySelectorAll(".fury-cta__tab").forEach(function(t) {
-                t.classList.remove("active");
-                t.setAttribute("aria-selected", "false");
-            });
-            document.querySelectorAll(".fury-cta__terminal").forEach(function(c) {
-                c.classList.remove("active");
-            });
-
-            // Add active class to clicked tab and corresponding content
-            this.classList.add("active");
-            this.setAttribute("aria-selected", "true");
-            var targetContent = document.getElementById(targetId);
-            if (targetContent) {
-                targetContent.classList.add("active");
-            }
+            selectTool(tab.getAttribute("data-tool"));
         });
     });
 });

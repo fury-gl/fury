@@ -312,6 +312,7 @@ html[data-theme="dark"] {
 
 /* Copy buttons inside terminals (homepage blocks and docs code blocks). */
 .install-block__copy-button:focus-visible,
+.install-widget__tab:focus-visible,
 .code-editor__copy-button:focus-visible,
 .fury-btn:focus-visible,
 .btn-primary:focus-visible,
