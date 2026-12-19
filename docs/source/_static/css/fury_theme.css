@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Barlow:wght@700;800;900&family=Montserrat:wght@800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Barlow:wght@600;700;800;900&family=Montserrat:wght@800;900&display=swap');
 
 /*
  * FURY theme for every page of the site.
@@ -822,39 +822,36 @@ html[data-theme="dark"] .fury-footer__links a:hover {
 /*    so these rules style docs pages only.                               */
 /* ===================================================================== */
 
-/* --- Headings use the homepage display voice --- */
+/* --- Headings: the homepage's typeface at a lighter, reading weight --- */
 .bd-article:not(:has(> .hero-container)) h1,
 .bd-article:not(:has(> .hero-container)) h2,
 .bd-article:not(:has(> .hero-container)) h3,
 .bd-article:not(:has(> .hero-container)) h4 {
     font-family: var(--fury-font-display);
     color: var(--fury-ink);
-    letter-spacing: -0.015em;
+    letter-spacing: -0.005em;
+    font-weight: 600;
 }
 
 .bd-article:not(:has(> .hero-container)) h1 {
     font-size: 2.9rem;
-    font-weight: 900;
     line-height: 1.08;
     margin-bottom: 1.25rem;
 }
 
 .bd-article:not(:has(> .hero-container)) h2 {
     font-size: 2rem;
-    font-weight: 800;
     line-height: 1.15;
     margin-top: 3rem;
 }
 
 .bd-article:not(:has(> .hero-container)) h3 {
     font-size: 1.45rem;
-    font-weight: 800;
     margin-top: 2.25rem;
 }
 
 .bd-article:not(:has(> .hero-container)) h4 {
     font-size: 1.15rem;
-    font-weight: 700;
 }
 
 @media (max-width: 576px) {
@@ -870,7 +867,7 @@ html[data-theme="dark"] .fury-footer__links a:hover {
 .bd-article:not(:has(> .hero-container)) h3 code.literal {
     font-family: var(--fury-font-mono);
     font-size: 0.88em;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--fury-ink) !important;
     background: none !important;
     border: none !important;
@@ -1173,7 +1170,7 @@ button.copybtn:hover {
 
 .bd-article:not(:has(> .hero-container)) dl.field-list > dt {
     font-family: var(--fury-font-display);
-    font-weight: 800;
+    font-weight: 600;
     color: var(--fury-ink);
 }
 
@@ -1239,7 +1236,7 @@ button.copybtn:hover {
     margin: 0;
     font-family: var(--fury-font-display);
     font-size: 1.15rem;
-    font-weight: 800;
+    font-weight: 600;
     line-height: 1.3;
     color: var(--fury-ink);
     text-decoration: none !important;
@@ -1427,7 +1424,7 @@ p.sphx-glr-timing {
 .stat-value {
     font-family: var(--fury-font-display);
     font-size: 2.4rem;
-    font-weight: 900;
+    font-weight: 700;
     color: #4caf50;
     margin-right: 8px;
 }
