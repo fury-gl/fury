@@ -120,6 +120,8 @@ html[data-theme="dark"] {
     --pst-color-accent: #d6b85c;
     --pst-color-info: #151111;
     --pst-color-background: transparent;
+    --pst-color-on-background: var(--fury-surface);
+    --pst-color-surface: #211818;
     --pst-color-link: var(--fury-red);
     --pst-color-link-hover: #ff6b6b;
     --pst-color-border: var(--fury-line);
