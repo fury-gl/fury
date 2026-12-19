@@ -165,6 +165,17 @@
     border-bottom-color: var(--fury-red);
 }
 
+/* Forced colors paint transparent borders, so name both states */
+@media (forced-colors: active) {
+    .install-widget .install-widget__tab {
+        border-bottom-color: Canvas;
+    }
+
+    .install-widget .install-widget__tab.active {
+        border-bottom-color: Highlight;
+    }
+}
+
 .install-widget__panel {
     display: none;
 }
@@ -347,11 +358,6 @@ html[data-theme="dark"] .code-editor {
 
 .install-block__copy-button.is-copy-success,
 .code-editor__copy-button.is-copy-success {
-    color: #2ea043;
-}
-
-html[data-theme="dark"] .install-block__copy-button.is-copy-success,
-html[data-theme="dark"] .code-editor__copy-button.is-copy-success {
     color: #3fb950;
 }
 

@@ -20,14 +20,14 @@ function homepageCopyToClipboard(btn) {
     };
 
     var showSuccess = function () {
-        if (btn.classList.contains("is-copy-success")) return;
-        var label = btn.getAttribute("aria-label");
+        if (!btn.dataset.label) btn.dataset.label = btn.getAttribute("aria-label");
+        clearTimeout(Number(btn.dataset.copyTimer));
         setCheckIcon(true);
         btn.setAttribute("aria-label", "Copied");
         btn.classList.add("is-copy-success");
-        setTimeout(function () {
+        btn.dataset.copyTimer = setTimeout(function () {
             setCheckIcon(false);
-            btn.setAttribute("aria-label", label);
+            btn.setAttribute("aria-label", btn.dataset.label);
             btn.classList.remove("is-copy-success");
         }, 2000);
     };
