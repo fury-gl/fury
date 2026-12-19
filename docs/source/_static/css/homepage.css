@@ -1,4 +1,9 @@
-
+/*
+ * Homepage layout. Colors, cards, terminals, buttons and display titles come
+ * from the shared tokens and widgets in fury_theme.css; this file only adds
+ * the homepage's layout and its one-off details. Dark mode is handled by the
+ * tokens, so only a few true exceptions are listed per section.
+ */
 
 /* --- LAYOUT RESETS --- */
 /* Allow full-width rendering for the homepage main content area */
@@ -26,41 +31,53 @@
     }
 }
 
-/* --- HERO COMPONENT --- */
-/* Full-viewport background container */
-.hero-container {
+/* Every section is transparent so the global glow/grid shows through, and
+   shares one centered content column. */
+.hero-container,
+.fury-features,
+.fury-sciences,
+.fury-examples,
+.fury-community {
     width: 100%;
     position: relative;
+    margin: 0;
     overflow: hidden;
-    color: var(--pst-color-text);
+    background: transparent;
+    color: var(--fury-ink);
 }
 
-.hero-container::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    right: -10%;
-    width: 800px;
-    height: 800px;
-    background: radial-gradient(circle, rgba(230,0,0,0.15) 0%, rgba(230,0,0,0) 70%);
-    z-index: 0;
-    border-radius: 50%;
+.hero-grid,
+.fury-features-grid,
+.fury-sciences-grid,
+.fury-examples-grid,
+.fury-cta-grid,
+.fury-community-grid {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 0 2rem;
 }
 
-/* Primary grid layout for hero section */
+.fury-sciences,
+.fury-examples,
+.fury-community {
+    padding: 6rem 0;
+}
+
+.fury-red {
+    color: var(--fury-red-strong);
+}
+
+/* --- HERO --- */
 .hero-grid {
     position: relative;
     z-index: 1;
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 4rem;
-    max-width: 1440px;
-    margin: 0 auto;
-    padding: 6rem 2rem 2rem 2rem; /* Reduced bottom padding */
+    padding: 6rem 2rem 2rem 2rem;
     align-items: flex-start;
 }
 
-/* Left Column: Typography and Calls to Action */
 .hero-content {
     display: flex;
     flex-direction: column;
@@ -69,40 +86,33 @@
 }
 
 .hero-equation {
-    font-family: monospace;
-    color: #a88b32;
+    color: var(--fury-gold);
     font-size: 0.9rem;
     margin-bottom: 1rem;
 }
 
 .hero-title {
     font-size: 5.5rem;
-    font-family: "Barlow", "Arial Black", "Helvetica Neue", Arial, sans-serif;
     font-weight: 900;
     line-height: 1.05;
-    color: #1c1919;
-    margin: 0;
     letter-spacing: -0.03em;
 }
 
 .hero-title .fury-red {
-    color: #cc0000;
     display: block;
-}
-
-html[data-theme="dark"] .hero-title .fury-red {
-    color: #ff4444;
 }
 
 .hero-description {
     font-size: 1.2rem;
-    color: var(--pst-color-text-muted, #555);
-    line-height: 1.6;
     max-width: 90%;
 }
 
-/* Call to Action Buttons */
-.hero-actions {
+.hero-description strong {
+    color: var(--fury-ink);
+}
+
+.hero-actions,
+.fury-cta__actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -110,83 +120,113 @@ html[data-theme="dark"] .hero-title .fury-red {
     margin-top: 1rem;
 }
 
-.btn-primary {
-    background-color: #e60000;
-    color: white !important;
-    padding: 0.8rem 1.5rem;
-    border-radius: 6px;
-    font-weight: bold;
-    text-decoration: none;
-    transition: background-color 0.2s;
-}
-
-.btn-primary:hover {
-    background-color: #cc0000;
-}
-
 .btn-secondary {
-    color: var(--pst-color-text) !important;
-    font-weight: 600;
-    text-decoration: none;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
+    color: var(--fury-ink) !important;
 }
 
 .btn-secondary:hover {
-    text-decoration: underline;
+    color: var(--fury-red) !important;
 }
 
-/* Terminal/Installation Command Blocks */
-.install-blocks {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
+/* Install widget: tool tabs above one command, used in the hero and the CTA */
+.hero-content .install-widget {
     margin-top: 2rem;
 }
 
+.install-widget__tabs {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+    border-bottom: 1px solid var(--fury-line);
+}
+
+.install-widget__tab {
+    background: transparent;
+    border: none;
+    color: var(--fury-muted);
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 0.35rem 0.85rem;
+    border-radius: var(--fury-radius-sm) var(--fury-radius-sm) 0 0;
+    margin-bottom: -1px; /* the selected tab's underline covers the divider */
+    border-bottom: 2px solid transparent;
+    transition: color var(--fury-speed), background-color var(--fury-speed);
+    font-family: var(--fury-font-mono);
+}
+
+.install-widget__tab:hover {
+    color: var(--fury-ink);
+}
+
+.install-widget__tab.active {
+    color: var(--fury-ink);
+    background: var(--fury-red-soft);
+    border-bottom-color: var(--fury-red);
+}
+
+/* Forced colors paint transparent borders, so name both states */
+@media (forced-colors: active) {
+    .install-widget .install-widget__tab {
+        border-bottom-color: Canvas;
+    }
+
+    .install-widget .install-widget__tab.active {
+        border-bottom-color: Highlight;
+    }
+}
+
+.install-widget__panel {
+    display: none;
+}
+
+.install-widget__panel.active {
+    display: block;
+}
+
 .install-block {
-    background: #1a1a1a;
-    color: #f8f8f8;
     padding: 1rem 1.5rem;
-    border-radius: 8px;
-    font-family: monospace;
+    border-radius: var(--fury-radius-lg);
     font-size: 0.95rem;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    box-shadow: var(--fury-shadow-sm);
+    transition: border-color var(--fury-speed), transform var(--fury-speed) var(--fury-ease);
+}
+
+.install-block:hover {
+    border-color: rgba(255, 68, 68, 0.35);
 }
 
 .install-block .install-prompt {
     color: #e60000;
     margin-right: 0.5rem;
+    user-select: none;
 }
 
-/* Right Column: Visual Features and Code Demonstration */
+/* Right column: hero media card and code editor */
 .hero-visuals {
     display: flex;
     flex-direction: column;
     gap: 2rem;
-    padding-top: 14rem; /* push visuals down so horse card aligns with body text, not the title top */
+    padding-top: 14rem; /* align the media card with the body text, not the title */
 }
 
-/* Visual Feature Presentation Card */
 .visual-card {
-    background: white;
-    border-radius: 12px;
     padding: 10px;
-    box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+    box-shadow: var(--fury-shadow-lg);
     position: relative;
 }
 
 /* Decorative corner accents */
-.visual-card::before, .visual-card::after {
+.visual-card::before,
+.visual-card::after {
     content: '';
     position: absolute;
     width: 20px;
     height: 20px;
-    border: 3px solid #e60000;
+    border: 3px solid var(--fury-red);
 }
 
 .visual-card::before {
@@ -195,10 +235,6 @@ html[data-theme="dark"] .hero-title .fury-red {
     border-right: none;
     border-bottom: none;
     border-radius: 8px 0 0 0;
-    padding: 0;
-    background: transparent;
-    -webkit-mask: none;
-    pointer-events: auto;
 }
 
 .visual-card::after {
@@ -210,12 +246,16 @@ html[data-theme="dark"] .hero-title .fury-red {
 }
 
 .visual-card img,
-.visual-card video {
-    height: auto;
+.visual-card video,
+.fury-feature-card__image-wrapper img,
+.fury-feature-card__image-wrapper video,
+.fury-sciences__image-wrapper img,
+.fury-sciences__image-wrapper video {
     width: 100%;
-    border-radius: 8px;
+    height: auto;
+    border-radius: var(--fury-radius);
     display: block;
-    background: black;
+    background: #000;
 }
 
 .visual-footer {
@@ -224,35 +264,37 @@ html[data-theme="dark"] .hero-title .fury-red {
     align-items: center;
     padding: 10px 5px 0 5px;
     font-size: 0.75rem;
-    color: #888;
-    font-family: monospace;
+    color: var(--fury-faint);
 }
 
 .visual-footer__dot {
-    color: #e60000;
+    color: var(--fury-red);
     margin-right: 0.5rem;
 }
 
-/* Interactive Code Editor Demonstration Block */
 .code-editor {
-    background: #151111;
-    border-radius: 12px;
+    border-radius: var(--fury-radius-lg);
     padding: 1.5rem;
-    font-family: monospace;
     color: #ddd;
     font-size: 0.85rem;
     line-height: 1.5;
-    box-shadow: 0 20px 40px rgba(0,0,0,0.15);
+    box-shadow: var(--fury-shadow-lg);
     position: relative;
 }
 
-/* Code editor header: filename on the left, copy button on the right */
+html[data-theme="dark"] .code-editor {
+    background: #130e0e;
+}
+
+/* Filename on the left, copy button on the right */
 .code-editor__header {
     display: flex;
     justify-content: space-between;
     align-items: center;
     color: #888;
     margin-bottom: 1rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
     font-size: 0.8rem;
 }
 
@@ -262,82 +304,13 @@ html[data-theme="dark"] .hero-title .fury-red {
 .code-number   { color: #7db87d; }
 .code-var      { color: #a8a8a8; }
 
-/* --- RESPONSIVE DESIGN --- */
-@media (max-width: 992px) {
-    .hero-grid {
-        grid-template-columns: 1fr;
-        padding: 3rem 2rem; /* Matches fury-features-grid padding */
-    }
-
-    .hero-title {
-        font-size: 3rem;
-    }
-}
-
-/* --- DARK MODE COMPONENT OVERRIDES --- */
-
-/* Hero container is transparent — background comes from global html rule */
-html[data-theme="dark"] .hero-container,
-html[data-theme="light"] .hero-container {
-    background: transparent;
-}
-
-/* Hide hero's own glow pseudo-element — global html rule provides the glow */
-html[data-theme="dark"] .hero-container::before,
-html[data-theme="light"] .hero-container::before {
+.code-editor__lines-count {
     display: none;
+    color: #888;
+    font-size: 0.85rem;
 }
 
-/* Equation color stays warm amber */
-html[data-theme="dark"] .hero-equation {
-    color: #b89a3a;
-}
-
-/* Title white in dark mode */
-html[data-theme="dark"] .hero-title {
-    color: #ffffff;
-}
-
-/* Slightly brighter red for "furiously fast." */
-html[data-theme="dark"] .hero-title .fury-red {
-    color: #ff1a1a;
-}
-
-/* Description text slightly muted white */
-html[data-theme="dark"] .hero-description {
-    color: #c0b8b8;
-}
-
-/* "Browse the examples" link */
-html[data-theme="dark"] .btn-secondary {
-    color: #e0d8d8 !important;
-}
-
-/* Install blocks: dark with a subtle border */
-html[data-theme="dark"] .install-block {
-    background: #1c1212;
-    border: 1px solid rgba(255,255,255,0.08);
-    box-shadow: none;
-}
-
-/* Visual card in dark mode */
-html[data-theme="dark"] .visual-card {
-    background: #150f0f;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
-}
-
-html[data-theme="dark"] .visual-footer {
-    color: #666;
-}
-
-/* Code editor stays dark, just a bit more contrast */
-html[data-theme="dark"] .code-editor {
-    background: #130e0e;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
-}
-
-
-
+/* Copy buttons in install blocks and the code editor */
 .install-block__copy-button,
 .code-editor__copy-button {
     display: inline-flex;
@@ -385,7 +358,7 @@ html[data-theme="dark"] .code-editor {
 
 .install-block__copy-button.is-copy-success,
 .code-editor__copy-button.is-copy-success {
-    color: #2ea043;
+    color: #3fb950;
 }
 
 .install-block__copy-button.is-copy-success .install-block__copy-label,
@@ -400,24 +373,9 @@ html[data-theme="dark"] .code-editor {
     content: "Copied!";
 }
 
-html[data-theme="dark"] .install-block__copy-button.is-copy-success,
-html[data-theme="dark"] .code-editor__copy-button.is-copy-success {
-    color: #3fb950;
-}
-
-/* --- FEATURES COMPONENT --- */
+/* --- FEATURES ("FURY in Action") --- */
 .fury-features {
-    width: 100%;
-    color: #1c1919;
-    padding: 0 0 6rem 0; /* Removing top padding entirely to keep it flush, but using overflow to trap margins */
-    margin: 0;
-    overflow: hidden; /* Prevent any margin collapse from children */
-}
-
-.fury-features-grid {
-    max-width: 1440px;
-    margin: 0 auto;
-    padding: 0 2rem;
+    padding: 0 0 6rem 0; /* flush with the hero; overflow traps child margins */
 }
 
 .fury-features__header {
@@ -425,31 +383,28 @@ html[data-theme="dark"] .code-editor__copy-button.is-copy-success {
     justify-content: space-between;
     align-items: flex-end;
     margin-bottom: 3rem;
-    margin-top: 2rem; /* Reduced top margin to bring it closer to the hero section */
+    margin-top: 2rem;
 }
 
-.fury-features__title {
-    font-size: 3.5rem;
-    font-family: "Barlow", "Arial Black", "Helvetica Neue", Arial, sans-serif;
-    font-weight: 900;
-    line-height: 1.1;
-    color: #1c1919;
-    margin: 0;
-    letter-spacing: -0.02em;
+/* Arrow links in section headers and community columns */
+.fury-features__link,
+.fury-community__link {
+    font-weight: 700;
+    color: var(--fury-ink);
+    text-decoration: none;
+    transition: color var(--fury-speed);
 }
 
 .fury-features__link {
     font-size: 1rem;
-    font-weight: 700;
-    color: #1c1919;
-    text-decoration: none;
-    transition: color 0.2s;
     margin-bottom: 0.5rem;
 }
 
-.fury-features__link:hover {
-    color: #e60000;
+.fury-features__link:hover,
+.fury-community__link:hover {
+    color: var(--fury-red);
     text-decoration: underline;
+    text-underline-offset: 0.25em;
 }
 
 .fury-features__list {
@@ -469,26 +424,20 @@ html[data-theme="dark"] .code-editor__copy-button.is-copy-success {
     width: 100%;
 }
 
-.fury-feature-card__image-wrapper {
-    background: #ffffff;
-    border-radius: 8px;
-    padding: 4px;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+.fury-feature-card__image-wrapper,
+.fury-sciences__image-wrapper {
+    padding: 6px;
+    box-shadow: var(--fury-shadow);
+    transition: transform 0.3s var(--fury-ease), box-shadow 0.3s var(--fury-ease);
 }
 
-.fury-feature-card__image-wrapper img,
-.fury-feature-card__image-wrapper video {
-    height: auto;
-    width: 100%;
-    border-radius: 6px;
-    display: block;
-    background: #000;
+.fury-feature-card__image-wrapper:hover {
+    transform: translateY(-3px);
 }
 
 .fury-feature-card__caption {
-    font-family: monospace;
     font-size: 0.75rem;
-    color: #666;
+    color: var(--fury-faint);
     padding: 10px 8px 4px 8px;
 }
 
@@ -502,98 +451,14 @@ html[data-theme="dark"] .code-editor__copy-button.is-copy-success {
 .fury-feature-card__title {
     font-size: 2rem;
     font-weight: 800;
-    font-family: "Barlow", "Arial Black", "Helvetica Neue", Arial, sans-serif;
-    color: #1c1919;
-    margin: 0;
 }
 
 .fury-feature-card__description {
     font-size: 1.1rem;
-    color: #555;
-    line-height: 1.6;
     margin: 0;
 }
 
-/* Responsive Features Section */
-@media (max-width: 992px) {
-    .hero-visuals {
-        padding-top: 2rem; /* Fix massive gap on mobile */
-    }
-
-    .fury-features__header {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 1rem;
-    }
-
-    .fury-feature-card {
-        grid-template-columns: 1fr;
-        gap: 2rem;
-    }
-
-    .fury-feature-card--reverse .fury-feature-card__visual {
-        order: -1;
-    }
-
-    .fury-feature-card__content {
-        padding: 0;
-    }
-}
-
-/* --- DARK MODE OVERRIDES FOR FEATURES AND HERO VISUALS --- */
-/* Transparent so global html grid/glow shows through */
-html[data-theme="dark"] .fury-features,
-html[data-theme="light"] .fury-features {
-    background: transparent;
-}
-
-html[data-theme="dark"] .visual-card {
-    background: #150f0f;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
-}
-
-html[data-theme="dark"] .fury-features__title,
-html[data-theme="dark"] .fury-feature-card__title {
-    color: #ffffff;
-}
-
-html[data-theme="dark"] .fury-features__link {
-    color: #e0d8d8;
-}
-
-html[data-theme="dark"] .fury-features__link:hover {
-    color: #ff4444;
-}
-
-html[data-theme="dark"] .fury-feature-card__description {
-    color: #c0b8b8;
-}
-
-html[data-theme="dark"] .fury-feature-card__image-wrapper {
-    background: #150f0f;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
-    border: 1px solid rgba(255,255,255,0.05);
-}
-
-html[data-theme="dark"] .fury-feature-card__caption {
-    color: #888;
-}
-
-/* --- SCIENCES COMPONENT --- */
-.fury-sciences {
-    width: 100%;
-    color: #1c1919;
-    padding: 6rem 0;
-    margin: 0;
-    overflow: hidden;
-}
-
-.fury-sciences-grid {
-    max-width: 1440px;
-    margin: 0 auto;
-    padding: 0 2rem;
-}
-
+/* --- SCIENCES --- */
 .fury-sciences__header {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -602,20 +467,8 @@ html[data-theme="dark"] .fury-feature-card__caption {
     margin-bottom: 4rem;
 }
 
-.fury-sciences__title {
-    font-size: 3.5rem;
-    font-family: "Barlow", "Arial Black", "Helvetica Neue", Arial, sans-serif;
-    font-weight: 900;
-    line-height: 1.1;
-    color: #1c1919;
-    margin: 0;
-    letter-spacing: -0.02em;
-}
-
 .fury-sciences__description {
     font-size: 1.1rem;
-    color: #555;
-    line-height: 1.6;
     margin: 0;
 }
 
@@ -637,25 +490,39 @@ html[data-theme="dark"] .fury-feature-card__caption {
     gap: 1rem;
     padding: 0.8rem 1rem;
     border: 1px solid transparent;
-    border-radius: 8px;
+    border-radius: var(--fury-radius);
     background: transparent;
     cursor: pointer;
     text-align: left;
     font-size: 0.95rem;
     font-weight: 600;
-    color: #555;
-    transition: all 0.2s;
+    color: var(--fury-muted);
+    transition: all var(--fury-speed) var(--fury-ease);
+}
+
+html[data-theme="dark"] .fury-sciences__tab {
+    color: #888;
 }
 
 .fury-sciences__tab:hover {
-    background: rgba(0,0,0,0.03);
+    background: var(--fury-hover);
+    color: var(--fury-ink);
 }
 
 .fury-sciences__tab.active {
-    background: #ffffff;
-    border: 1px solid rgba(230,0,0,0.3);
-    color: #1c1919;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    background: var(--fury-surface);
+    border: 1px solid var(--fury-red-line);
+    color: var(--fury-ink);
+    box-shadow: var(--fury-shadow-sm), inset 3px 0 0 var(--fury-red);
+}
+
+html[data-theme="dark"] .fury-sciences__tab.active {
+    background: #1a1a1a;
+}
+
+.fury-sciences__tab:focus-visible {
+    outline: 2px solid var(--fury-red);
+    outline-offset: 2px;
 }
 
 .fury-sciences__tab-icon {
@@ -672,12 +539,25 @@ html[data-theme="dark"] .fury-feature-card__caption {
 
     /* In light mode, black SVGs with opacity become grey */
     filter: opacity(0.6);
-    transition: filter 0.2s;
+    transition: filter var(--fury-speed);
 }
 
 .fury-sciences__tab.active .fury-sciences__tab-icon {
     /* FURY Red (#e60000) filter approximation from black */
     filter: invert(15%) sepia(87%) saturate(6000%) hue-rotate(355deg) brightness(96%) contrast(115%);
+}
+
+/* Dark mode icons: black logo on a white tile */
+html[data-theme="dark"] .fury-sciences__tab-icon {
+    background: #ffffff !important;
+    padding: 4px !important;
+    border-radius: 6px !important;
+    filter: none !important;
+    opacity: 0.6;
+}
+
+html[data-theme="dark"] .fury-sciences__tab.active .fury-sciences__tab-icon {
+    opacity: 1;
 }
 
 .fury-sciences__display {
@@ -686,94 +566,378 @@ html[data-theme="dark"] .fury-feature-card__caption {
     gap: 1.5rem;
 }
 
-.fury-sciences__image-wrapper {
-    background: #ffffff;
-    border-radius: 12px;
-    padding: 6px;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.08);
-}
-
-.fury-sciences__image-wrapper img,
-.fury-sciences__image-wrapper video {
-    width: 100%;
-    border-radius: 8px;
-    display: block;
-    background: #000;
-}
-
 .fury-sciences__item-title {
     font-size: 1.5rem;
     font-weight: 800;
-    font-family: "Barlow", "Arial Black", "Helvetica Neue", Arial, sans-serif;
-    color: #1c1919;
     margin: 0 0 0.5rem 0;
 }
 
 .fury-sciences__item-desc {
     font-size: 1rem;
-    color: #555;
+    margin: 0;
+}
+
+/* --- EXAMPLES ("Start from a working example") --- */
+.fury-examples__header {
+    margin-bottom: 3rem;
+}
+
+.fury-examples__title {
+    margin: 0 0 1rem 0;
+}
+
+.fury-examples__description {
+    font-size: 1.1rem;
+    margin: 0;
+}
+
+.fury-examples__cards {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    border-top: 1px solid var(--fury-line-strong);
+    border-left: 1px solid var(--fury-line-strong);
+}
+
+html[data-theme="dark"] .fury-examples__cards,
+html[data-theme="dark"] .fury-example-card {
+    border-color: var(--fury-line);
+}
+
+.fury-example-card {
+    position: relative;
+    padding: 1.5rem;
+    border-right: 1px solid var(--fury-line-strong);
+    border-bottom: 1px solid var(--fury-line-strong);
+    text-decoration: none;
+    transition: background var(--fury-speed);
+    display: flex;
+    flex-direction: column;
+}
+
+/* Red top rule slides in on hover */
+.fury-example-card::before {
+    content: "";
+    position: absolute;
+    top: -1px;
+    left: 0;
+    width: 0;
+    height: 2px;
+    background: var(--fury-red);
+    transition: width 0.3s var(--fury-ease);
+}
+
+.fury-example-card:hover {
+    background: var(--fury-hover);
+    text-decoration: none;
+}
+
+.fury-example-card:hover::before {
+    width: 100%;
+}
+
+.fury-example-card__script {
+    font-size: 0.85rem;
+    color: var(--fury-red);
+    margin-bottom: 1rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.fury-example-card__arrow {
+    font-size: 1rem;
+    color: var(--fury-ink);
+    transition: color var(--fury-speed), transform var(--fury-speed) var(--fury-ease);
+}
+
+.fury-example-card:hover .fury-example-card__arrow {
+    color: var(--fury-red);
+    transform: translate(2px, -2px);
+}
+
+.fury-example-card__title {
+    font-size: 1.1rem;
+    font-weight: 800;
+    margin: 0 0 0.5rem 0;
+}
+
+.fury-example-card__description {
+    font-size: 0.95rem;
+    line-height: 1.5;
+    margin: 0;
+}
+
+/* --- CTA ("One command from your first render") --- */
+.fury-cta {
+    width: 100%;
+    background: #af0000;
+    background-image: linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px);
+    background-size: 4.5rem 100%;
+    color: #ffffff;
+    padding: 6rem 0;
+    margin: 0;
+    overflow: hidden;
+}
+
+.fury-cta-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4rem;
+    align-items: center;
+}
+
+.fury-cta__content {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+.fury-cta__title {
+    font-size: 4rem;
+    font-family: var(--fury-font-display);
+    font-weight: 900;
+    line-height: 1.05;
+    color: #ffffff;
+    margin: 0;
+    letter-spacing: -0.02em;
+}
+
+.fury-cta__description {
+    font-size: 1.1rem;
+    color: rgba(255,255,255,0.9);
     line-height: 1.6;
     margin: 0;
 }
 
-@media (max-width: 992px) {
-    .fury-sciences__header {
-        grid-template-columns: 1fr;
-        gap: 1rem;
-    }
-    .fury-sciences__content {
-        grid-template-columns: 1fr;
-    }
-    .fury-sciences__tabs {
-        flex-direction: row;
-        flex-wrap: wrap;
-        gap: 0.75rem;
-        overflow-x: visible;
-        padding-bottom: 1rem;
-    }
-    .fury-sciences__tab {
-        white-space: nowrap;
-        gap: 0.75rem;
-        padding: 0.35rem 1rem 0.35rem 0.35rem;
-    }
+.btn-cta-primary {
+    background-color: #ffffff;
+    color: #cc0000 !important;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
 }
 
-.code-editor__lines-count {
-    display: none;
-    color: #888;
-    font-family: monospace;
-    font-size: 0.85rem;
+.btn-cta-primary:hover {
+    background-color: #f0f0f0;
+    transform: translateY(-1px);
+    text-decoration: none;
 }
 
+.btn-cta-secondary {
+    color: #ffffff !important;
+}
+
+/* Install widget on the red band */
+.fury-cta .install-block {
+    background: rgba(0, 0, 0, 0.4);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: none;
+    color: #f8f8f8;
+}
+
+.fury-cta .install-prompt {
+    color: #ffcc00;
+}
+
+.fury-cta .install-widget__tabs {
+    border-bottom-color: rgba(255, 255, 255, 0.2);
+}
+
+.fury-cta .install-widget__tab {
+    color: rgba(255, 255, 255, 0.8);
+}
+
+.fury-cta .install-widget__tab:hover {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.fury-cta .install-widget__tab.active {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.15);
+    border-bottom-color: #ffffff;
+}
+
+.fury-cta .install-widget__tab:focus-visible,
+.fury-cta .install-block__copy-button:focus-visible {
+    outline-color: #ffffff;
+}
+
+/* --- COMMUNITY ("Built in the open") --- */
+.fury-community__title {
+    margin: 0 0 3rem 0;
+}
+
+.fury-community__columns {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3rem;
+}
+
+.fury-community__col {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.fury-community__col-title,
+.fury-community__support-title {
+    font-size: 1.25rem;
+    font-weight: 700;
+    margin: 0;
+    color: var(--fury-ink);
+}
+
+.fury-community__col-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.fury-community__col-title i {
+    color: var(--fury-red);
+}
+
+.fury-community__col p {
+    font-size: 1rem;
+    margin: 0;
+}
+
+.fury-community__link {
+    font-size: 0.95rem;
+    margin-top: auto;
+    display: inline-block;
+}
+
+.fury-community__citation {
+    background: var(--fury-surface-sunk);
+    border: 1px solid var(--fury-line);
+    border-radius: var(--fury-radius-lg);
+    padding: 1.25rem;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    color: var(--fury-muted);
+    margin-top: 0.5rem;
+}
+
+.fury-community__support-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.fury-community__support-section p {
+    font-size: 1rem;
+    margin: 0 0 1rem 0;
+}
+
+.fury-community__logos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+/* Logo tiles stay white in both modes: the partner logos assume it. */
+.fury-community__logo-card {
+    background: #ffffff;
+    border: 1px solid rgba(0, 0, 0, 0.06);
+    border-radius: var(--fury-radius-lg);
+    padding: 16px 20px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 160px;
+    height: 80px;
+    transition: transform var(--fury-speed) var(--fury-ease), box-shadow var(--fury-speed) var(--fury-ease);
+    overflow: hidden;
+}
+
+html[data-theme="dark"] .fury-community__logo-card {
+    box-shadow: 0 2px 10px rgba(0,0,0,0.35);
+}
+
+.fury-community__logo-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 8px 20px rgba(0,0,0,0.18);
+}
+
+.fury-community__logo-card img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    transform: scale(1.15);
+}
+
+/* Counteract transparent padding baked into some logo files */
+.fury-community__logo-card--luddy img {
+    transform: scale(2.2);
+}
+
+.fury-community__logo-card--houdini img,
+.fury-community__logo-card--modo img,
+.fury-community__logo-card--sketchup img {
+    transform: scale(1.5);
+}
+
+/* --- TABLET (992px) --- */
 @media (max-width: 992px) {
+    .hero-grid {
+        grid-template-columns: 1fr;
+        padding: 3rem 2rem;
+    }
+
+    .hero-title {
+        font-size: 3rem;
+    }
+
+    .hero-visuals {
+        padding-top: 2rem;
+    }
+
     .hero-equation {
         white-space: normal;
         word-break: break-word;
         font-size: 0.8rem;
     }
 
-    /* Mobile visual-card and feature-card gradient border */
-    .visual-card::after {
-        display: none;
+    .fury-features__header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 1rem;
+    }
+
+    .fury-feature-card {
+        grid-template-columns: 1fr;
+        gap: 2rem;
+    }
+
+    .fury-feature-card--reverse .fury-feature-card__visual {
+        order: -1;
+    }
+
+    .fury-feature-card__content {
+        padding: 0;
     }
 
     .fury-feature-card__image-wrapper {
         position: relative;
         padding: 10px;
-        border-radius: 12px;
+    }
+
+    /* Media card: gradient border instead of corner accents */
+    .visual-card::after {
+        display: none;
     }
 
     .visual-card::before {
-        content: '';
-        position: absolute;
         inset: 0;
-        top: 0;
-        left: 0;
         width: auto;
         height: auto;
         border: none;
-        border-radius: 12px;
-        padding: 2px; /* Border thickness */
+        border-radius: var(--fury-radius-lg);
+        padding: 2px;
         box-sizing: border-box;
         z-index: 1;
         background: linear-gradient(135deg, #e60000 0%, rgba(0,0,0,0.08) 10%, rgba(0,0,0,0.08) 90%, #e60000 100%);
@@ -792,11 +956,13 @@ html[data-theme="dark"] .fury-feature-card__caption {
         padding: 12px 5px 0 5px;
         font-size: 0.8rem;
     }
+
     .visual-footer > span:first-child {
         display: flex;
         align-items: flex-start;
         gap: 0.5rem;
     }
+
     .visual-footer__dot {
         color: #ff4444;
         font-size: 1.2rem;
@@ -804,66 +970,45 @@ html[data-theme="dark"] .fury-feature-card__caption {
         margin-right: 0;
     }
 
-    /* Code editor mobile lines count */
     .code-editor__lines-count {
         display: inline;
     }
+
     .code-editor__copy-button {
         display: none !important;
     }
-}
 
-/* --- DARK MODE OVERRIDES FOR SCIENCES --- */
-/* Transparent so global html grid/glow shows through */
-html[data-theme="dark"] .fury-sciences,
-html[data-theme="light"] .fury-sciences {
-    background: transparent;
-}
+    .fury-sciences__header {
+        grid-template-columns: 1fr;
+        gap: 1rem;
+    }
 
-html[data-theme="dark"] .fury-sciences__title,
-html[data-theme="dark"] .fury-sciences__item-title {
-    color: #ffffff;
-}
+    .fury-sciences__content {
+        grid-template-columns: 1fr;
+    }
 
-html[data-theme="dark"] .fury-sciences__description,
-html[data-theme="dark"] .fury-sciences__item-desc {
-    color: #c0b8b8;
-}
+    .fury-sciences__tabs {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        overflow-x: visible;
+        padding-bottom: 1rem;
+    }
 
-html[data-theme="dark"] .fury-sciences__tab {
-    color: #888;
-}
+    .fury-sciences__tab {
+        white-space: nowrap;
+        gap: 0.75rem;
+        padding: 0.35rem 1rem 0.35rem 0.35rem;
+        border-color: var(--fury-line);
+    }
 
-html[data-theme="dark"] .fury-sciences__tab:hover {
-    background: rgba(255,255,255,0.05);
-}
+    .fury-sciences__tab.active {
+        box-shadow: var(--fury-shadow-sm);
+    }
 
-html[data-theme="dark"] .fury-sciences__tab.active {
-    background: #1a1a1a;
-    border: 1px solid rgba(255,68,68,0.5);
-    color: #ffffff;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.5);
-}
-
-/* Dark mode icons: black logo on white padding/background */
-html[data-theme="dark"] .fury-sciences__tab-icon {
-    background: #ffffff !important;
-    padding: 4px !important;
-    border-radius: 6px !important;
-    filter: none !important; /* Keep SVG black */
-    opacity: 0.6; /* Dim inactive tabs */
-}
-
-/* Active tab icon: full opacity */
-html[data-theme="dark"] .fury-sciences__tab.active .fury-sciences__tab-icon {
-    opacity: 1;
-}
-
-@media (max-width: 992px) {
     html[data-theme="dark"] .fury-sciences__tab {
         color: #c0b8b8;
         background: #0d0808;
-        border: 1px solid rgba(255,255,255,0.08);
     }
 
     html[data-theme="dark"] .fury-sciences__tab:hover {
@@ -875,116 +1020,24 @@ html[data-theme="dark"] .fury-sciences__tab.active .fury-sciences__tab-icon {
         background: #1a1a1a;
         border: 1px solid rgba(255,68,68,0.8);
         color: #ffffff;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.5);
     }
 
     html[data-theme="dark"] .fury-sciences__tab-icon {
         padding: 6px !important;
-        opacity: 1; /* Always fully opaque white background on mobile */
+        opacity: 1;
     }
-}
 
-html[data-theme="dark"] .fury-sciences__image-wrapper {
-    background: #150f0f;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
-    border: 1px solid rgba(255,255,255,0.05);
-}
-
-/* --- EXAMPLES COMPONENT --- */
-.fury-examples {
-    width: 100%;
-    color: #1c1919;
-    padding: 6rem 0;
-    margin: 0;
-    overflow: hidden;
-}
-
-.fury-examples-grid {
-    max-width: 1440px;
-    margin: 0 auto;
-    padding: 0 2rem;
-}
-
-.fury-examples__header {
-    margin-bottom: 3rem;
-}
-
-.fury-examples__title {
-    font-size: 3.5rem;
-    font-family: "Barlow", "Arial Black", "Helvetica Neue", Arial, sans-serif;
-    font-weight: 900;
-    line-height: 1.1;
-    color: #1c1919;
-    margin: 0 0 1rem 0;
-    letter-spacing: -0.02em;
-}
-
-.fury-examples__description {
-    font-size: 1.1rem;
-    color: #555;
-    line-height: 1.6;
-    margin: 0;
-}
-
-.fury-examples__cards {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    border-top: 1px solid rgba(0,0,0,0.1);
-    border-left: 1px solid rgba(0,0,0,0.1);
-}
-
-.fury-example-card {
-    padding: 1.5rem;
-    border-right: 1px solid rgba(0,0,0,0.1);
-    border-bottom: 1px solid rgba(0,0,0,0.1);
-    text-decoration: none;
-    transition: background 0.2s;
-    display: flex;
-    flex-direction: column;
-}
-
-.fury-example-card:hover {
-    background: rgba(0,0,0,0.02);
-    text-decoration: none;
-}
-
-.fury-example-card__script {
-    font-family: monospace;
-    font-size: 0.85rem;
-    color: #e60000;
-    margin-bottom: 1rem;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-.fury-example-card__arrow {
-    font-size: 1rem;
-    color: #1c1919;
-}
-
-.fury-example-card:hover .fury-example-card__arrow {
-    color: #e60000;
-}
-
-.fury-example-card__title {
-    font-size: 1.1rem;
-    font-weight: 800;
-    font-family: "Barlow", "Arial Black", "Helvetica Neue", Arial, sans-serif;
-    color: #1c1919;
-    margin: 0 0 0.5rem 0;
-}
-
-.fury-example-card__description {
-    font-size: 0.95rem;
-    color: #555;
-    line-height: 1.5;
-    margin: 0;
-}
-
-@media (max-width: 992px) {
     .fury-examples__cards {
         grid-template-columns: repeat(2, 1fr);
+    }
+
+    .fury-cta-grid {
+        grid-template-columns: 1fr;
+        gap: 3rem;
+    }
+
+    .fury-community__columns {
+        grid-template-columns: 1fr;
     }
 }
 
@@ -994,391 +1047,9 @@ html[data-theme="dark"] .fury-sciences__image-wrapper {
     }
 }
 
-/* DARK MODE EXAMPLES */
-/* Transparent so global html grid/glow shows through */
-html[data-theme="dark"] .fury-examples,
-html[data-theme="light"] .fury-examples {
-    background: transparent;
-}
-
-html[data-theme="dark"] .fury-examples__title {
-    color: #ffffff;
-}
-
-html[data-theme="dark"] .fury-examples__description,
-html[data-theme="dark"] .fury-example-card__description {
-    color: #c0b8b8;
-}
-
-html[data-theme="dark"] .fury-examples__cards {
-    border-top: 1px solid rgba(255,255,255,0.08);
-    border-left: 1px solid rgba(255,255,255,0.08);
-}
-
-html[data-theme="dark"] .fury-example-card {
-    border-right: 1px solid rgba(255,255,255,0.08);
-    border-bottom: 1px solid rgba(255,255,255,0.08);
-}
-
-html[data-theme="dark"] .fury-example-card:hover {
-    background: rgba(255,255,255,0.03);
-}
-
-html[data-theme="dark"] .fury-example-card__script {
-    color: #ff4444;
-}
-
-html[data-theme="dark"] .fury-example-card__arrow {
-    color: #e0d8d8;
-}
-
-html[data-theme="dark"] .fury-example-card:hover .fury-example-card__arrow {
-    color: #ff4444;
-}
-
-html[data-theme="dark"] .fury-example-card__title {
-    color: #ffffff;
-}
-
-/* --- CTA COMPONENT --- */
-.fury-cta {
-    width: 100%;
-    background: #af0000; /* deep red */
-    background-image: linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px);
-    background-size: 4.5rem 100%;
-    color: #ffffff;
-    padding: 6rem 0;
-    margin: 0;
-    overflow: hidden;
-}
-
-.fury-cta-grid {
-    max-width: 1440px;
-    margin: 0 auto;
-    padding: 0 2rem;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 4rem;
-    align-items: center;
-}
-
-.fury-cta__content {
-    display: flex;
-    flex-direction: column;
-    gap: 1.5rem;
-}
-
-.fury-cta__title {
-    font-size: 4rem;
-    font-family: "Barlow", "Arial Black", "Helvetica Neue", Arial, sans-serif;
-    font-weight: 900;
-    line-height: 1.05;
-    color: #ffffff;
-    margin: 0;
-    letter-spacing: -0.02em;
-}
-
-.fury-cta__description {
-    font-size: 1.1rem;
-    color: rgba(255,255,255,0.9);
-    line-height: 1.6;
-    margin: 0;
-}
-
-.fury-cta__actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 1.25rem 2rem;
-    margin-top: 1rem;
-}
-
-.btn-cta-primary {
-    background-color: #ffffff;
-    color: #cc0000 !important;
-    padding: 0.8rem 1.5rem;
-    border-radius: 6px;
-    font-weight: bold;
-    text-decoration: none;
-    transition: background-color 0.2s, transform 0.1s;
-}
-
-.btn-cta-primary:hover {
-    background-color: #f0f0f0;
-    text-decoration: none;
-}
-
-.btn-cta-secondary {
-    color: #ffffff !important;
-    font-weight: 600;
-    text-decoration: none;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    transition: color 0.2s;
-}
-
-.btn-cta-secondary:hover {
-    text-decoration: underline;
-}
-
-.fury-cta__terminals {
-    display: flex;
-    flex-direction: column;
-    gap: 1.5rem;
-    justify-content: center;
-}
-
-.cta-install-block {
-    background: rgba(0, 0, 0, 0.4);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    box-shadow: none;
-    color: #f8f8f8;
-}
-
-.cta-install-block .install-prompt {
-    color: #ffcc00;
-}
-
-@media (max-width: 992px) {
-    .fury-cta-grid {
-        grid-template-columns: 1fr;
-        gap: 3rem;
-    }
-}
-
-/* CTA Terminal Tabs */
-.fury-cta__tabs {
-    display: flex;
-    gap: 0.5rem;
-    margin-bottom: 0.75rem;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.2);
-    padding-bottom: 0.5rem;
-}
-
-.fury-cta__tab {
-    background: transparent;
-    border: none;
-    color: rgba(255, 255, 255, 0.6);
-    font-size: 0.95rem;
-    font-weight: 600;
-    cursor: pointer;
-    padding: 0.35rem 0.85rem;
-    border-radius: 4px;
-    transition: all 0.2s;
-    font-family: monospace;
-}
-
-.fury-cta__tab:hover {
-    color: rgba(255, 255, 255, 0.9);
-    background: rgba(255, 255, 255, 0.05);
-}
-
-.fury-cta__tab.active {
-    color: #ffffff;
-    background: rgba(255, 255, 255, 0.15);
-}
-
-.fury-cta__terminal {
-    display: none;
-}
-
-.fury-cta__terminal.active {
-    display: block;
-}
-
-/* --- COMMUNITY COMPONENT --- */
-.fury-community {
-    width: 100%;
-    color: #1c1919;
-    padding: 6rem 0;
-    margin: 0;
-    overflow: hidden;
-}
-
-.fury-community-grid {
-    max-width: 1440px;
-    margin: 0 auto;
-    padding: 0 2rem;
-}
-
-.fury-community__title {
-    font-size: 3.5rem;
-    font-family: "Barlow", "Arial Black", "Helvetica Neue", Arial, sans-serif;
-    font-weight: 900;
-    line-height: 1.1;
-    color: #1c1919;
-    margin: 0 0 3rem 0;
-    letter-spacing: -0.02em;
-}
-
-.fury-community__columns {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 3rem;
-}
-
-.fury-community__col {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-}
-
-.fury-community__col-title {
-    font-size: 1.25rem;
-    font-weight: 700;
-    margin: 0;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.fury-community__col-title i {
-    color: #e60000;
-}
-
-.fury-community__col p {
-    font-size: 1rem;
-    line-height: 1.6;
-    color: #555;
-    margin: 0;
-}
-
-.fury-community__link {
-    font-size: 0.95rem;
-    font-weight: 700;
-    color: #1c1919;
-    text-decoration: none;
-    margin-top: auto;
-    display: inline-block;
-}
-
-.fury-community__link:hover {
-    color: #e60000;
-    text-decoration: underline;
-}
-
-.fury-community__citation {
-    background: #f0ebe8;
-    border-radius: 8px;
-    padding: 1.25rem;
-    font-size: 0.9rem;
-    line-height: 1.5;
-    color: #555;
-    margin-top: 0.5rem;
-}
-
-.fury-community__support-section {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-}
-
-.fury-community__support-title {
-    font-size: 1.25rem;
-    font-weight: 700;
-    margin: 0;
-}
-
-.fury-community__support-section p {
-    font-size: 1rem;
-    color: #555;
-    margin: 0 0 1rem 0;
-}
-
-.fury-community__logos {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1rem;
-}
-
-.fury-community__logo-card {
-    background: #ffffff;
-    border-radius: 8px;
-    padding: 16px 20px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.12);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 160px;
-    height: 80px;
-    transition: transform 0.2s, box-shadow 0.2s;
-    overflow: hidden;
-}
-
-.fury-community__logo-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 16px rgba(0,0,0,0.18);
-}
-
-.fury-community__logo-card img {
-    max-width: 100%;
-    max-height: 100%;
-    object-fit: contain;
-    background: transparent !important;
-    border: none !important;
-    box-shadow: none !important;
-    transform: scale(1.15);
-}
-
-/* Specific logo scaling to counteract baked-in transparent padding in source files */
-.fury-community__logo-card--luddy img {
-    transform: scale(2.2);
-}
-
-.fury-community__logo-card--houdini img,
-.fury-community__logo-card--modo img,
-.fury-community__logo-card--sketchup img {
-    transform: scale(1.5);
-}
-
-/* Dark mode overrides */
-/* Transparent so global html grid/glow shows through */
-html[data-theme="dark"] .fury-community,
-html[data-theme="light"] .fury-community {
-    background: transparent;
-}
-
-html[data-theme="dark"] .fury-community__title,
-html[data-theme="dark"] .fury-community__col-title,
-html[data-theme="dark"] .fury-community__support-title {
-    color: #ffffff;
-}
-
-html[data-theme="dark"] .fury-community__col p,
-html[data-theme="dark"] .fury-community__support-section p {
-    color: #c0b8b8;
-}
-
-html[data-theme="dark"] .fury-community__link {
-    color: #e0d8d8;
-}
-
-html[data-theme="dark"] .fury-community__link:hover {
-    color: #ff4444;
-}
-
-html[data-theme="dark"] .fury-community__citation {
-    background: #150f0f;
-    border: 1px solid rgba(255,255,255,0.05);
-    color: #c0b8b8;
-}
-
-html[data-theme="dark"] .fury-community__logo-card {
-    background: #ffffff;
-    box-shadow: 0 2px 10px rgba(0,0,0,0.35);
-}
-
-@media (max-width: 992px) {
-    .fury-community__columns {
-        grid-template-columns: 1fr;
-    }
-}
-
-/* --- MOBILE-FIRST REFINEMENTS (PHONES) --- */
-/* The 992px breakpoints above only reflow grids to a single column; the large
-   display type and 2rem section padding tuned for tablets still crowd/overflow
-   on phone-width viewports, so tighten both further below 576px. */
+/* --- PHONES (576px) --- */
+/* The 992px rules only reflow grids; the display type and 2rem gutters
+   still crowd phone-width screens, so tighten both further. */
 @media (max-width: 576px) {
     .hero-grid,
     .fury-features-grid,
@@ -1390,10 +1061,7 @@ html[data-theme="dark"] .fury-community__logo-card {
         padding-right: 1.25rem;
     }
 
-    .hero-title {
-        font-size: 2.25rem;
-    }
-
+    .hero-title,
     .fury-features__title,
     .fury-sciences__title,
     .fury-examples__title,
@@ -1407,6 +1075,40 @@ html[data-theme="dark"] .fury-community__logo-card {
     .fury-examples__description,
     .fury-cta__description {
         font-size: 1rem;
+    }
+
+    /* Icon-only copy button, so the commands keep to one line */
+    .install-block {
+        position: relative;
+        padding: 1rem;
+        gap: 0.75rem;
+        font-size: 0.85rem;
+    }
+
+    .install-block__copy-button {
+        width: auto;
+    }
+
+    .install-block__copy-label {
+        display: none;
+    }
+
+    /* "Copied!" covers the end of the command instead of reflowing it */
+    .install-block__copy-button.is-copy-success .install-block__copy-label {
+        display: flex;
+        align-items: center;
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        right: 2.25rem; /* clear of the icon */
+        margin: 0;
+        max-width: none;
+        padding: 0 0.25rem 0 0.75rem;
+        background: var(--fury-terminal);
+    }
+
+    .fury-cta .install-block__copy-button.is-copy-success .install-block__copy-label {
+        background: #690000; /* the band's red under the block's 40% black */
     }
 
     .fury-community__logo-card {

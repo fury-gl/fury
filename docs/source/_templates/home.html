@@ -11,12 +11,45 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@800;900&display=swap" rel="stylesheet">
 <link href="{{ pathto('_static/css/homepage.css', 1) }}" rel="stylesheet">
 {% endblock %}
 
 {% block body %}
 {% set fury_data = "https://github.com/fury-gl/fury-data/releases/download" %}
+{# Install command with one tab per tool. `name` keeps the ids unique, as the
+   widget is used more than once on the page; homepage.js keeps them in step. #}
+{% macro install_widget(name) %}
+{% set commands = [
+    ("pip", "pip install fury"),
+    ("conda", "conda install -c conda-forge fury"),
+    ("uv", "uv pip install fury"),
+] %}
+<div class="install-widget">
+    <div class="install-widget__tabs" role="tablist" aria-label="Installation commands">
+        {% for tool, command in commands %}
+        <button class="install-widget__tab{{ ' active' if loop.first }}" type="button" role="tab" id="{{ name }}-tab-{{ tool }}" data-tool="{{ tool }}" aria-selected="{{ 'true' if loop.first else 'false' }}" aria-controls="{{ name }}-{{ tool }}"{{ ' tabindex="-1"' if not loop.first }}>{{ tool }}</button>
+        {% endfor %}
+    </div>
+    {% for tool, command in commands %}
+    <div class="install-widget__panel{{ ' active' if loop.first }}" role="tabpanel" id="{{ name }}-{{ tool }}" data-tool="{{ tool }}" aria-labelledby="{{ name }}-tab-{{ tool }}">
+        <div class="install-block" data-copy="{{ command }}">
+            <span>
+                <span class="install-prompt">$</span> {{ command }}
+            </span>
+            <button
+                class="install-block__copy-button"
+                type="button"
+                onclick="homepageCopyToClipboard(this)"
+                aria-label="Copy {{ tool }} install command to clipboard"
+            >
+                <span class="install-block__copy-label" aria-hidden="true"></span>
+                <i class="fa-regular fa-copy" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endmacro %}
 <div class="hero-container">
     <div class="hero-grid">
 
@@ -43,41 +76,7 @@
                 <a href="{{ pathto('auto_examples/index') }}" class="btn-secondary">Browse the examples &rarr;</a>
             </div>
 
-            <div class="install-blocks">
-
-                <!-- pip install block -->
-                <div class="install-block" data-copy="pip install fury">
-                    <span>
-                        <span class="install-prompt">$</span> pip install fury
-                    </span>
-                    <button
-                        class="install-block__copy-button"
-                        type="button"
-                        onclick="homepageCopyToClipboard(this)"
-                        aria-label="Copy pip install command to clipboard"
-                    >
-                        <span class="install-block__copy-label" aria-hidden="true"></span>
-                        <i class="fa-regular fa-copy" aria-hidden="true"></i>
-                    </button>
-                </div>
-
-                <!-- conda install block -->
-                <div class="install-block" data-copy="conda install -c conda-forge fury">
-                    <span>
-                        <span class="install-prompt">$</span> conda install -c conda-forge fury
-                    </span>
-                    <button
-                        class="install-block__copy-button"
-                        type="button"
-                        onclick="homepageCopyToClipboard(this)"
-                        aria-label="Copy conda install command to clipboard"
-                    >
-                        <span class="install-block__copy-label" aria-hidden="true"></span>
-                        <i class="fa-regular fa-copy" aria-hidden="true"></i>
-                    </button>
-                </div>
-
-            </div>
+            {{ install_widget("hero-install") }}
         </div>
 
         <div class="hero-visuals">
@@ -366,64 +365,7 @@
                 <a href="{{ pathto('installation') }}" class="btn-cta-secondary">Installation guide &rarr;</a>
             </div>
         </div>
-        <div class="fury-cta__terminals">
-            <div class="fury-cta__tabs" role="tablist" aria-label="Installation commands">
-                <button class="fury-cta__tab active" data-target="terminal-pip" role="tab" aria-selected="true" aria-controls="terminal-pip">pip</button>
-                <button class="fury-cta__tab" data-target="terminal-conda" role="tab" aria-selected="false" aria-controls="terminal-conda">conda</button>
-                <button class="fury-cta__tab" data-target="terminal-uv" role="tab" aria-selected="false" aria-controls="terminal-uv">uv</button>
-            </div>
-
-            <div class="fury-cta__terminal active" id="terminal-pip" role="tabpanel">
-                <div class="install-block cta-install-block" data-copy="pip install fury">
-                    <span>
-                        <span class="install-prompt">$</span> pip install fury
-                    </span>
-                    <button
-                        class="install-block__copy-button"
-                        type="button"
-                        onclick="homepageCopyToClipboard(this)"
-                        aria-label="Copy pip install command to clipboard"
-                    >
-                        <span class="install-block__copy-label" aria-hidden="true"></span>
-                        <i class="fa-regular fa-copy" aria-hidden="true"></i>
-                    </button>
-                </div>
-            </div>
-
-            <div class="fury-cta__terminal" id="terminal-conda" role="tabpanel">
-                <div class="install-block cta-install-block" data-copy="conda install -c conda-forge fury">
-                    <span>
-                        <span class="install-prompt">$</span> conda install -c conda-forge fury
-                    </span>
-                    <button
-                        class="install-block__copy-button"
-                        type="button"
-                        onclick="homepageCopyToClipboard(this)"
-                        aria-label="Copy conda install command to clipboard"
-                    >
-                        <span class="install-block__copy-label" aria-hidden="true"></span>
-                        <i class="fa-regular fa-copy" aria-hidden="true"></i>
-                    </button>
-                </div>
-            </div>
-
-            <div class="fury-cta__terminal" id="terminal-uv" role="tabpanel">
-                <div class="install-block cta-install-block" data-copy="uv pip install fury">
-                    <span>
-                        <span class="install-prompt">$</span> uv pip install fury
-                    </span>
-                    <button
-                        class="install-block__copy-button"
-                        type="button"
-                        onclick="homepageCopyToClipboard(this)"
-                        aria-label="Copy uv install command to clipboard"
-                    >
-                        <span class="install-block__copy-label" aria-hidden="true"></span>
-                        <i class="fa-regular fa-copy" aria-hidden="true"></i>
-                    </button>
-                </div>
-            </div>
-        </div>
+        {{ install_widget("cta-install") }}
     </div>
 </div>
 
