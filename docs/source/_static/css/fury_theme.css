@@ -1,7 +1,345 @@
-@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Barlow:wght@600;700;800;900&family=Montserrat:wght@800;900&display=swap');
 
-/* --- SEARCH COMPONENT OVERRIDES --- */
-/* Force FURY theme colors for the search button in dark mode */
+/*
+ * FURY theme for every page of the site.
+ *
+ * 1. Design tokens: one palette per color mode. Components read these
+ *    variables instead of hard-coding colors, so dark mode is a token swap.
+ * 2. Shared widgets: the card, terminal, button, eyebrow and display-title
+ *    styles used by the homepage (homepage.css) and the docs pages alike.
+ * 3. Site chrome: navbar, sidebars, footer.
+ * 4. Docs content: typography, links, code, gallery, API pages.
+ * 5. Community page widgets.
+ */
+
+/* ===================================================================== */
+/* 1. DESIGN TOKENS                                                      */
+/* ===================================================================== */
+
+:root {
+    --fury-font-display: "Barlow", "Arial Black", "Helvetica Neue", Arial, sans-serif;
+    --fury-font-logo: "Gotham", "Montserrat", sans-serif;
+    --fury-font-mono: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+    --fury-radius-sm: 6px;
+    --fury-radius: 8px;
+    --fury-radius-lg: 12px;
+
+    --fury-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+    --fury-speed: 0.2s;
+
+    --pst-font-family-monospace: var(--fury-font-mono);
+}
+
+html[data-theme="light"] {
+    --fury-red: #e60000;
+    --fury-red-strong: #cc0000;
+    --fury-red-soft: rgba(230, 0, 0, 0.06);
+    --fury-red-line: rgba(230, 0, 0, 0.22);
+    --fury-gold: #7a6216;
+
+    --fury-bg: #faf5f2;
+    --fury-surface: #ffffff;
+    --fury-surface-sunk: #f0ebe8;
+    --fury-hover: rgba(0, 0, 0, 0.035);
+    --fury-ink: #1c1919;
+    --fury-text: #2f2a2a;
+    --fury-muted: #555555;
+    --fury-faint: #666060;
+    --fury-line: rgba(0, 0, 0, 0.08);
+    --fury-line-strong: rgba(0, 0, 0, 0.14);
+
+    --fury-terminal: #1a1a1a;
+    --fury-terminal-ink: #f8f8f8;
+    --fury-terminal-line: rgba(255, 255, 255, 0.06);
+
+    --fury-shadow-sm: 0 1px 2px rgba(28, 25, 25, 0.04), 0 2px 8px rgba(28, 25, 25, 0.04);
+    --fury-shadow: 0 8px 24px rgba(28, 25, 25, 0.08);
+    --fury-shadow-lg: 0 20px 40px rgba(28, 25, 25, 0.1);
+    --fury-shadow-red: 0 6px 18px rgba(230, 0, 0, 0.22);
+
+    /* PyData Sphinx Theme palette */
+    --pst-color-primary: var(--fury-red);
+    --pst-color-secondary: var(--fury-red-strong);
+    --pst-color-accent: var(--fury-gold);
+    --pst-color-info: var(--fury-bg);
+    --pst-color-background: transparent;
+    --pst-color-link: var(--fury-red);
+    --pst-color-link-hover: var(--fury-red-strong);
+    --pst-color-border: var(--fury-line);
+    --pst-color-text-base: var(--fury-text);
+    --pst-color-text-muted: var(--fury-muted);
+    --pst-color-inline-code: var(--fury-red-strong);
+    --pst-color-inline-code-links: var(--fury-red);
+
+    /* Sphinx-Gallery download buttons (outlined) */
+    --sg-download-a-background-color: transparent;
+    --sg-download-a-background-image: none;
+    --sg-download-a-border-color: var(--fury-red);
+    --sg-download-a-color: var(--fury-red);
+    --sg-download-a-hover-background-color: rgba(230, 0, 0, 0.05);
+
+    /* Cream base + red radial glow, fixed to the viewport */
+    background-color: var(--fury-bg);
+    background-image: radial-gradient(circle, rgba(230, 0, 0, 0.12) 0%, transparent 65%);
+    background-size: 900px 900px;
+    background-position: top -50px right -50px;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+}
+
+html[data-theme="dark"] {
+    --fury-red: #ff4444;
+    --fury-red-strong: #ff1a1a;
+    --fury-red-soft: rgba(255, 68, 68, 0.1);
+    --fury-red-line: rgba(255, 68, 68, 0.35);
+    --fury-gold: #b89a3a;
+
+    --fury-bg: #0d0808;
+    --fury-surface: #150f0f;
+    --fury-surface-sunk: #150f0f;
+    --fury-hover: rgba(255, 255, 255, 0.04);
+    --fury-ink: #ffffff;
+    --fury-text: #e0d8d8;
+    --fury-muted: #c0b8b8;
+    --fury-faint: #888888;
+    --fury-line: rgba(255, 255, 255, 0.08);
+    --fury-line-strong: rgba(255, 255, 255, 0.15);
+
+    --fury-terminal: #1c1212;
+    --fury-terminal-ink: #f8f8f8;
+    --fury-terminal-line: rgba(255, 255, 255, 0.08);
+
+    --fury-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.25);
+    --fury-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+    --fury-shadow-lg: 0 20px 60px rgba(0, 0, 0, 0.6);
+    --fury-shadow-red: 0 6px 18px rgba(255, 26, 26, 0.25);
+
+    --pst-color-primary: var(--fury-red);
+    --pst-color-secondary: var(--fury-red-strong);
+    --pst-color-accent: #d6b85c;
+    --pst-color-info: #151111;
+    --pst-color-background: transparent;
+    --pst-color-on-background: var(--fury-surface);
+    --pst-color-surface: #211818;
+    --pst-color-link: var(--fury-red);
+    --pst-color-link-hover: #ff6b6b;
+    --pst-color-border: var(--fury-line);
+    --pst-color-text-base: var(--fury-text);
+    --pst-color-text-muted: var(--fury-muted);
+    --pst-color-inline-code: var(--fury-red);
+    --pst-color-inline-code-links: var(--fury-red);
+
+    --sg-download-a-background-color: transparent;
+    --sg-download-a-background-image: none;
+    --sg-download-a-border-color: var(--fury-red);
+    --sg-download-a-color: var(--fury-red);
+    --sg-download-a-hover-background-color: rgba(255, 68, 68, 0.1);
+
+    /* Near-black base + red glow + faint vertical grid */
+    background-color: var(--fury-bg);
+    background-image:
+        radial-gradient(circle, rgba(230, 0, 0, 0.28) 0%, transparent 65%),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
+    background-size: 900px 900px, 4.5rem 100%;
+    background-position: top -50px right -50px, top left;
+    background-repeat: no-repeat, repeat;
+    background-attachment: fixed;
+}
+
+::selection {
+    background: rgba(230, 0, 0, 0.18);
+}
+
+/* ===================================================================== */
+/* 2. SHARED WIDGETS                                                     */
+/*    Each widget lists the homepage classes that reuse it, so one rule  */
+/*    styles both the homepage and the docs.                             */
+/* ===================================================================== */
+
+/* Display title: the heavy Barlow headline voice. */
+.fury-display,
+.hero-title,
+.fury-features__title,
+.fury-sciences__title,
+.fury-examples__title,
+.fury-community__title,
+.fury-feature-card__title,
+.fury-sciences__item-title,
+.fury-example-card__title {
+    font-family: var(--fury-font-display);
+    color: var(--fury-ink);
+    margin: 0;
+}
+
+.fury-display,
+.fury-features__title,
+.fury-sciences__title,
+.fury-examples__title,
+.fury-community__title {
+    font-size: 3.5rem;
+    font-weight: 900;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+}
+
+/* Eyebrow: small monospace label above or below content. */
+.fury-eyebrow,
+.hero-equation,
+.visual-footer,
+.fury-feature-card__caption,
+.fury-example-card__script,
+.code-editor__header,
+.code-editor__lines-count {
+    font-family: var(--fury-font-mono);
+}
+
+.fury-eyebrow {
+    font-size: 0.8rem;
+    color: var(--fury-gold);
+    letter-spacing: 0.02em;
+}
+
+/* Muted body copy used under display titles. */
+.fury-lead,
+.hero-description,
+.fury-feature-card__description,
+.fury-sciences__description,
+.fury-sciences__item-desc,
+.fury-examples__description,
+.fury-example-card__description,
+.fury-community__col p,
+.fury-community__support-section p {
+    color: var(--fury-muted);
+    line-height: 1.6;
+}
+
+/* Card: raised surface that frames media or content. */
+.fury-card,
+.visual-card,
+.fury-feature-card__image-wrapper,
+.fury-sciences__image-wrapper,
+.sphx-glr-thumbcontainer,
+.github_visualization_basic_stats,
+.github_visualization_contributor_info {
+    background: var(--fury-surface);
+    border: 1px solid var(--fury-line);
+    border-radius: var(--fury-radius-lg);
+    box-shadow: var(--fury-shadow-sm);
+}
+
+.fury-card--interactive,
+.sphx-glr-thumbcontainer,
+.github_visualization_basic_stats,
+.github_visualization_contributor_info,
+.prev-next-area a {
+    transition:
+        transform var(--fury-speed) var(--fury-ease),
+        box-shadow var(--fury-speed) var(--fury-ease),
+        border-color var(--fury-speed) var(--fury-ease),
+        background-color var(--fury-speed) var(--fury-ease);
+}
+
+.fury-card--interactive:hover,
+.sphx-glr-thumbcontainer:hover,
+.github_visualization_basic_stats:hover,
+.github_visualization_contributor_info:hover {
+    transform: translateY(-3px);
+    border-color: var(--fury-red-line);
+    box-shadow: var(--fury-shadow);
+}
+
+/* Terminal: the dark code surface of the hero, install and CTA blocks. */
+.fury-terminal,
+.install-block,
+.code-editor {
+    background: var(--fury-terminal);
+    color: var(--fury-terminal-ink);
+    border: 1px solid var(--fury-terminal-line);
+    font-family: var(--fury-font-mono);
+}
+
+/* Buttons. */
+.fury-btn,
+.btn-primary,
+.btn-cta-primary,
+.btn-secondary,
+.btn-cta-secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 700;
+    text-decoration: none;
+    transition:
+        background-color var(--fury-speed) var(--fury-ease),
+        color var(--fury-speed) var(--fury-ease),
+        box-shadow var(--fury-speed) var(--fury-ease),
+        transform var(--fury-speed) var(--fury-ease);
+}
+
+.fury-btn--primary,
+.btn-primary,
+.btn-cta-primary {
+    padding: 0.8rem 1.5rem;
+    border-radius: var(--fury-radius-sm);
+}
+
+.fury-btn--primary,
+.btn-primary {
+    background-color: #e60000;
+    color: #ffffff !important;
+    box-shadow: var(--fury-shadow-red);
+}
+
+.fury-btn--primary:hover,
+.btn-primary:hover {
+    background-color: #cc0000;
+    transform: translateY(-1px);
+    text-decoration: none;
+}
+
+/* Arrow-link button: the arrow nudges right on hover. */
+.fury-btn--link,
+.btn-secondary,
+.btn-cta-secondary {
+    font-weight: 600;
+}
+
+.fury-btn--link:hover,
+.btn-secondary:hover,
+.btn-cta-secondary:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+}
+
+/* Copy buttons inside terminals (homepage blocks and docs code blocks). */
+.install-block__copy-button:focus-visible,
+.install-widget__tab:focus-visible,
+.code-editor__copy-button:focus-visible,
+.fury-btn:focus-visible,
+.btn-primary:focus-visible,
+.btn-cta-primary:focus-visible {
+    outline: 2px solid var(--fury-red);
+    outline-offset: 3px;
+}
+
+/* ===================================================================== */
+/* 3. SITE CHROME                                                        */
+/* ===================================================================== */
+
+/* --- Search button --- */
+.bd-header .search-button__button {
+    color: var(--fury-ink) !important;
+    border-radius: 999px !important;
+    border-color: var(--fury-line-strong) !important;
+    transition: border-color var(--fury-speed), background-color var(--fury-speed);
+}
+
+.bd-header .search-button__button:hover {
+    border-color: var(--fury-red-line) !important;
+    background-color: var(--fury-red-soft) !important;
+}
+
 html[data-theme="dark"] button.btn.search-button__button,
 html[data-theme="dark"] .bd-header .search-button__button {
     color: #f8f8f8 !important;
@@ -27,53 +365,65 @@ html[data-theme="dark"] .bd-header .search-button__kbd-shortcut {
     background-color: transparent !important;
 }
 
-/* --- NAVIGATION BAR OVERRIDES --- */
-
-/* Shared navbar base */
+/* --- Navbar: clean glass, no border or shadow --- */
 .bd-header.navbar {
     border-bottom: none !important;
     box-shadow: none !important;
     padding: 0.6rem 1.5rem;
+    backdrop-filter: blur(12px) saturate(140%);
+    -webkit-backdrop-filter: blur(12px) saturate(140%);
 }
 
-/* Light mode navbar (Clean Glassmorphism) */
 html[data-theme="light"] .bd-header.navbar {
     background-color: rgba(250, 245, 242, 0.85) !important;
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
 }
 
-html[data-theme="light"] .bd-header .navbar-brand,
-html[data-theme="light"] .bd-header .nav-link,
-html[data-theme="light"] .bd-header .bd-navbar-elements .nav-link {
-    color: #1a1a1a !important;
+html[data-theme="dark"] .bd-header.navbar {
+    background-color: rgba(13, 8, 8, 0.85) !important;
 }
 
-html[data-theme="light"] .bd-header .nav-link:hover {
-    color: #e60000 !important;
+.bd-header .navbar-brand,
+.bd-header .navbar-brand .logo__title,
+.bd-header .nav-link,
+.bd-header .bd-navbar-elements .nav-link {
+    color: var(--fury-ink) !important;
 }
 
-html[data-theme="light"] .bd-header .btn.theme-switch-button,
-html[data-theme="light"] .bd-header .navbar-btn {
-    color: #1a1a1a !important;
-    border-color: rgba(0,0,0,0.15) !important;
+/* Nav links: red underline grows from the center on hover. */
+.bd-header .bd-navbar-elements .nav-link {
+    position: relative;
+    font-weight: 500;
+    text-decoration: none !important;
+    transition: color var(--fury-speed);
 }
 
-
-html[data-theme="dark"] .bd-header .navbar-brand,
-html[data-theme="dark"] .bd-header .nav-link,
-html[data-theme="dark"] .bd-header .bd-navbar-elements .nav-link {
-    color: #e8e0e0 !important;
+.bd-header .bd-navbar-elements .nav-link::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    right: 50%;
+    bottom: 0.2rem;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--fury-red);
+    transition: left var(--fury-speed) var(--fury-ease), right var(--fury-speed) var(--fury-ease);
 }
 
-html[data-theme="dark"] .bd-header .nav-link:hover {
-    color: #ff4444 !important;
+.bd-header .bd-navbar-elements .nav-link:hover {
+    color: var(--fury-red) !important;
 }
 
-html[data-theme="dark"] .bd-header .btn.theme-switch-button,
-html[data-theme="dark"] .bd-header .navbar-btn {
-    color: #e8e0e0 !important;
-    border-color: rgba(255,255,255,0.12) !important;
+.bd-header .bd-navbar-elements .nav-link:hover::before {
+    left: 0.5rem;
+    right: 0.5rem;
+}
+
+.bd-header .btn.theme-switch-button,
+.bd-header .navbar-btn:not(.search-button__button),
+.version-switcher__button {
+    color: var(--fury-ink) !important;
+    border-color: var(--fury-line-strong) !important;
+    border-radius: var(--fury-radius) !important;
 }
 
 .bd-header .navbar-brand {
@@ -83,21 +433,9 @@ html[data-theme="dark"] .bd-header .navbar-btn {
     text-decoration: none !important;
 }
 
-html[data-theme="dark"] .bd-header .navbar-brand,
-html[data-theme="dark"] .bd-header .navbar-brand .logo__title,
-html[data-theme="dark"] .fury-footer__logo-text {
-    color: #ffffff !important;
-}
-
-html[data-theme="light"] .bd-header .navbar-brand,
-html[data-theme="light"] .bd-header .navbar-brand .logo__title,
-html[data-theme="light"] .fury-footer__logo-text {
-    color: #1a1a1a !important;
-}
-
 .bd-header .navbar-brand .logo__title,
 .fury-footer__logo-text {
-    font-family: "Gotham", "Montserrat", sans-serif !important;
+    font-family: var(--fury-font-logo) !important;
     font-weight: 700 !important;
     letter-spacing: 0.03em !important;
     font-size: 1.6rem !important;
@@ -108,9 +446,208 @@ html[data-theme="light"] .fury-footer__logo-text {
     transform-origin: left center !important;
 }
 
-/* --- CUSTOM FULL-WIDTH FOOTER --- */
+.fury-footer__logo-text {
+    color: var(--fury-ink) !important;
+}
 
-/* Override PyData Sphinx Theme Footer Constraints */
+/* --- Primary sidebar (site table of contents) --- */
+.bd-sidebar-primary {
+    border-right-color: var(--fury-line) !important;
+}
+
+.bd-sidebar-primary .sidebar-primary-item > h3 {
+    margin: 0 0 1.25rem 0;
+    font-family: var(--fury-font-mono);
+    font-size: 0.78rem;
+    font-weight: 400;
+    letter-spacing: 0.02em;
+    text-transform: lowercase;
+}
+
+.bd-sidebar-primary .sidebar-primary-item > h3 a {
+    color: var(--fury-gold);
+    text-decoration: none;
+}
+
+.bd-sidebar-primary .sidebar-primary-item > h3 a::after {
+    content: " /";
+    color: var(--fury-faint);
+}
+
+.bd-sidebar-primary .sidebar-primary-item p.caption {
+    margin: 1.5rem 0 0.5rem 0;
+    padding-left: 0.75rem;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--fury-ink);
+}
+
+.bd-sidebar-primary .sidebar-primary-item ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.bd-sidebar-primary .sidebar-primary-item li {
+    margin: 1px 0;
+}
+
+.bd-sidebar-primary .sidebar-primary-item li a {
+    display: block;
+    padding: 0.3rem 0.75rem;
+    border-radius: var(--fury-radius-sm);
+    font-size: 0.92rem;
+    color: var(--fury-muted);
+    text-decoration: none;
+    transition: background-color var(--fury-speed), color var(--fury-speed);
+}
+
+.bd-sidebar-primary .sidebar-primary-item li a:hover {
+    color: var(--fury-ink);
+    background-color: var(--fury-hover);
+}
+
+.bd-sidebar-primary .sidebar-primary-item li a.current,
+.bd-sidebar-primary .sidebar-primary-item li.current > a {
+    color: var(--fury-red);
+    font-weight: 600;
+    background-color: var(--fury-red-soft);
+    box-shadow: inset 2px 0 0 var(--fury-red);
+}
+
+/* The pink fill needs the deeper red to keep the label readable. */
+html[data-theme="light"] .bd-sidebar-primary .sidebar-primary-item li a.current,
+html[data-theme="light"] .bd-sidebar-primary .sidebar-primary-item li.current > a {
+    color: var(--fury-red-strong);
+}
+
+/* Nested entries hang off a thin guide line. */
+.bd-sidebar-primary .sidebar-primary-item li ul {
+    margin: 0.15rem 0 0.35rem 1rem;
+    padding-left: 0.5rem;
+    border-left: 1px solid var(--fury-line);
+}
+
+.bd-sidebar-primary .sidebar-primary-item li ul a {
+    font-size: 0.86rem;
+    padding: 0.22rem 0.6rem;
+}
+
+.bd-sidebar-primary .sidebar-primary-item li ul a.current,
+.bd-sidebar-primary .sidebar-primary-item li ul li.current > a {
+    background-color: transparent;
+    box-shadow: none;
+}
+
+/* Sidebar nav links render code as plain text. */
+.bd-sidebar-primary li a code.literal,
+.bd-sidebar-primary li a code.xref,
+.bd-sidebar-primary li a code.docutils,
+.bd-sidebar-secondary a code.literal,
+.bd-sidebar-secondary a code.xref,
+.bd-sidebar-secondary a code.docutils {
+    background-color: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    font-size: inherit !important;
+    font-weight: inherit !important;
+    color: inherit !important;
+}
+
+/* Sidebar code entries keep the monospace voice. */
+.bd-sidebar-primary li a code.literal,
+.bd-sidebar-secondary a code.literal {
+    font-family: var(--fury-font-mono) !important;
+}
+
+/* --- Secondary sidebar (on this page) --- */
+.bd-sidebar-secondary .onthispage {
+    font-family: var(--fury-font-mono);
+    font-size: 0.78rem;
+    color: var(--fury-gold);
+    text-transform: lowercase;
+}
+
+.bd-sidebar-secondary .onthispage i {
+    display: none;
+}
+
+.bd-sidebar-secondary .toc-entry a.nav-link {
+    color: var(--fury-muted);
+    text-decoration: none;
+}
+
+.bd-sidebar-secondary .toc-entry a.nav-link:hover {
+    color: var(--fury-red);
+}
+
+.bd-sidebar-secondary .toc-entry a.nav-link.active {
+    color: var(--fury-red);
+    font-weight: 600;
+}
+
+.bd-sidebar-secondary .tocsection a,
+.bd-sidebar-secondary .sourcelink a {
+    color: var(--fury-faint);
+    text-decoration: none;
+    font-size: 0.85rem;
+}
+
+.bd-sidebar-secondary .tocsection a:hover,
+.bd-sidebar-secondary .sourcelink a:hover {
+    color: var(--fury-red);
+}
+
+/* On mobile the sidebars become off-canvas drawers over the article, so they
+   need an opaque background even though desktop sidebars stay transparent. */
+@media (max-width: 959.98px) {
+    .bd-sidebar-primary {
+        background-color: var(--fury-bg) !important;
+    }
+    html[data-theme="dark"] .bd-sidebar-primary {
+        background-color: #151111 !important;
+    }
+}
+
+@media (max-width: 1199.98px) {
+    .bd-sidebar-secondary {
+        background-color: var(--fury-bg) !important;
+    }
+    html[data-theme="dark"] .bd-sidebar-secondary {
+        background-color: #151111 !important;
+    }
+}
+
+/* --- Breadcrumbs --- */
+.bd-breadcrumbs .breadcrumb-item a {
+    color: var(--fury-faint);
+    text-decoration: none;
+}
+
+.bd-breadcrumbs .breadcrumb-item a:hover {
+    color: var(--fury-red);
+}
+
+.bd-breadcrumbs .breadcrumb-item.active {
+    color: var(--fury-muted);
+}
+
+/* --- Back to top --- */
+#pst-back-to-top {
+    background-color: #e60000;
+    border-radius: 999px;
+    box-shadow: var(--fury-shadow-red);
+}
+
+#pst-back-to-top,
+#pst-back-to-top * {
+    color: #ffffff !important;
+}
+
+/* --- Footer: full-width custom footer --- */
 footer.bd-footer {
     padding: 0 !important;
     border: none !important;
@@ -129,20 +666,24 @@ footer.bd-footer .bd-footer__inner {
     display: block !important;
 }
 
-.footer-items__center, .footer-items__end {
+.footer-items__center,
+.footer-items__end {
     display: none !important;
 }
 
-/* FURY Custom Footer Wrapper */
 .fury-footer-wrapper {
     width: 100%;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
 }
 
-/* Main Footer Section */
 .fury-footer__main {
-    background: #ebe6e4; /* Light mode main footer */
+    background: #ebe6e4;
     padding: 4rem 0 2rem 0;
+    border-top: 1px solid var(--fury-line);
+}
+
+html[data-theme="dark"] .fury-footer__main {
+    background: #060404;
 }
 
 .fury-footer__inner {
@@ -171,10 +712,15 @@ footer.bd-footer .bd-footer__inner {
 
 .fury-footer__desc {
     font-size: 0.9rem;
-    color: #555;
+    color: var(--fury-muted);
     line-height: 1.6;
     margin: 0 0 1rem 0;
     max-width: 250px;
+}
+
+html[data-theme="dark"] .fury-footer__desc,
+html[data-theme="dark"] .fury-footer__links a {
+    color: #a09b9b;
 }
 
 .fury-footer__socials {
@@ -188,24 +734,26 @@ footer.bd-footer .bd-footer__inner {
     justify-content: center;
     width: 36px;
     height: 36px;
-    border-radius: 6px;
+    border-radius: var(--fury-radius);
     background: transparent;
-    border: 1px solid rgba(0,0,0,0.1);
-    color: #1c1919;
+    border: 1px solid var(--fury-line-strong);
+    color: var(--fury-ink);
     text-decoration: none;
-    transition: all 0.2s;
+    transition: all var(--fury-speed) var(--fury-ease);
 }
 
 .fury-footer__social-btn:hover {
-    background: rgba(0,0,0,0.05);
-    color: #e60000;
+    background: var(--fury-red-soft);
+    border-color: var(--fury-red-line);
+    color: var(--fury-red);
+    transform: translateY(-1px);
 }
 
 .fury-footer__heading {
     font-size: 0.85rem;
     font-weight: 800;
     letter-spacing: 0.05em;
-    color: #1c1919;
+    color: var(--fury-ink);
     margin: 0 0 0.5rem 0;
     text-transform: uppercase;
 }
@@ -225,13 +773,15 @@ footer.bd-footer .bd-footer__inner {
 
 .fury-footer__links a {
     font-size: 0.9rem;
-    color: #555;
+    color: var(--fury-muted);
     text-decoration: none;
-    transition: color 0.2s;
+    transition: color var(--fury-speed);
 }
 
-.fury-footer__links a:hover {
-    color: #e60000;
+.fury-footer__links a:hover,
+.fury-footer__joss a:hover,
+html[data-theme="dark"] .fury-footer__links a:hover {
+    color: var(--fury-red);
 }
 
 .fury-footer__bottom {
@@ -239,22 +789,17 @@ footer.bd-footer .bd-footer__inner {
     justify-content: space-between;
     align-items: center;
     padding-top: 2rem;
-    border-top: 1px solid rgba(0,0,0,0.08);
+    border-top: 1px solid var(--fury-line);
     font-size: 0.85rem;
-    color: #777;
+    color: var(--fury-faint);
 }
 
 .fury-footer__joss a {
-    color: #777;
+    color: var(--fury-faint);
     text-decoration: none;
-    transition: color 0.2s;
+    transition: color var(--fury-speed);
 }
 
-.fury-footer__joss a:hover {
-    color: #e60000;
-}
-
-/* Responsive Footer */
 @media (max-width: 992px) {
     .fury-footer__grid {
         grid-template-columns: 1fr 1fr;
@@ -273,227 +818,559 @@ footer.bd-footer .bd-footer__inner {
     }
 }
 
-/* --- DARK MODE FOOTER --- */
-html[data-theme="dark"] .fury-footer__main {
-    background: #060404;
+/* ===================================================================== */
+/* 4. DOCS CONTENT                                                       */
+/*    Scoped away from the homepage article, which holds .hero-container, */
+/*    so these rules style docs pages only.                               */
+/* ===================================================================== */
+
+/* --- Headings: the homepage's typeface at a lighter, reading weight --- */
+.bd-article:not(:has(> .hero-container)) h1,
+.bd-article:not(:has(> .hero-container)) h2,
+.bd-article:not(:has(> .hero-container)) h3,
+.bd-article:not(:has(> .hero-container)) h4 {
+    font-family: var(--fury-font-display);
+    color: var(--fury-ink);
+    letter-spacing: -0.005em;
+    font-weight: 600;
 }
 
-html[data-theme="dark"] .fury-footer__heading {
-    color: #ffffff;
+.bd-article:not(:has(> .hero-container)) h1 {
+    font-size: 2.9rem;
+    line-height: 1.08;
+    margin-bottom: 1.25rem;
 }
 
-html[data-theme="dark"] .fury-footer__desc,
-html[data-theme="dark"] .fury-footer__links a {
-    color: #a09b9b;
+.bd-article:not(:has(> .hero-container)) h2 {
+    font-size: 2rem;
+    line-height: 1.15;
+    margin-top: 3rem;
 }
 
-html[data-theme="dark"] .fury-footer__links a:hover {
-    color: #ffffff;
+.bd-article:not(:has(> .hero-container)) h3 {
+    font-size: 1.45rem;
+    margin-top: 2.25rem;
 }
 
-html[data-theme="dark"] .fury-footer__social-btn {
-    border-color: rgba(255,255,255,0.1);
-    color: #c0b8b8;
+.bd-article:not(:has(> .hero-container)) h4 {
+    font-size: 1.15rem;
 }
 
-html[data-theme="dark"] .fury-footer__social-btn:hover {
-    background: rgba(255,255,255,0.05);
-    color: #ffffff;
-}
-
-html[data-theme="dark"] .fury-footer__bottom {
-    border-top-color: rgba(255,255,255,0.1);
-    color: #888;
-}
-
-html[data-theme="dark"] .fury-footer__joss a {
-    color: #888;
-}
-
-html[data-theme="dark"] .fury-footer__joss a:hover {
-    color: #ffffff;
-}
-
-/* --- GLOBAL THEME BACKGROUND --- */
-html[data-theme="dark"] {
-    --pst-color-primary: #ff4444;
-    --pst-color-secondary: #ff1a1a;
-    --pst-color-accent: #d6b85c;
-    --pst-color-info: #151111;
-    --pst-color-background: transparent;
-
-    /* Sphinx-Gallery Button Overrides (Outlined Style) */
-    --sg-download-a-background-color: transparent;
-    --sg-download-a-background-image: none;
-    --sg-download-a-border-color: #ff4444;
-    --sg-download-a-color: #ff4444;
-    --sg-download-a-hover-background-color: rgba(255, 68, 68, 0.1);
-
-    background-color: #0d0808;
-    background-image:
-        radial-gradient(circle, rgba(230,0,0,0.28) 0%, transparent 65%),
-        linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
-    background-size: 900px 900px, 4.5rem 100%;
-    background-position: top -50px right -50px, top left;
-    background-repeat: no-repeat, repeat;
-    background-attachment: fixed;
-}
-
-/* Light mode: cream base + red radial glow, fixed to viewport. */
-html[data-theme="light"] {
-    --pst-color-primary: #e60000;
-    --pst-color-secondary: #cc0000;
-    --pst-color-accent: #a88b32;
-    --pst-color-info: #faf5f2;
-    --pst-color-background: transparent;
-
-    /* Sphinx-Gallery Button Overrides (Outlined Style) */
-    --sg-download-a-background-color: transparent;
-    --sg-download-a-background-image: none;
-    --sg-download-a-border-color: #e60000;
-    --sg-download-a-color: #e60000;
-    --sg-download-a-hover-background-color: rgba(230, 0, 0, 0.05);
-
-    background-color: #faf5f2;
-    background-image: radial-gradient(circle, rgba(230,0,0,0.12) 0%, transparent 65%);
-    background-size: 900px 900px;
-    background-position: top -50px right -50px;
-    background-repeat: no-repeat;
-    background-attachment: fixed;
-}
-
-/*
- * Create a clean "glassmorphism" effect for the sticky header.
- * We keep it minimalistic to match the light mode header (no borders or drop shadows),
- * but use a semi-transparent background + blur so scrolling text remains hidden
- * while the global red glow and grid gently show through.
- */
-html[data-theme="dark"] .bd-header.navbar {
-    background-color: rgba(13, 8, 8, 0.85) !important;
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-}
-
-/* Scope FURY red inline-code style to article content only; sidebar nav links are unaffected. */
-html[data-theme="light"] .bd-article code.docutils.literal:not(.download),
-html[data-theme="light"] .bd-article code.xref:not(.download) {
-    color: #e60000;
-    background-color: rgba(230, 0, 0, 0.05);
-    border: 1px solid rgba(230, 0, 0, 0.15);
-}
-
-html[data-theme="dark"] .bd-article code.docutils.literal:not(.download),
-html[data-theme="dark"] .bd-article code.xref:not(.download) {
-    color: #ff4444;
-    background-color: rgba(255, 68, 68, 0.1);
-    border: 1px solid rgba(255, 68, 68, 0.2);
-}
-
-/* On mobile, PyData turns the primary/secondary sidebars into fixed off-canvas
-   drawers that slide on top of the article (see pydata-sphinx-theme's
-   max-width:959.98px / 1199.98px rules). --pst-color-background is transparent
-   above so the desktop sidebar blends into the global grid/glow, but that same
-   transparency makes the mobile drawer unreadable since the article text
-   underneath shows straight through the nav links. Force an opaque,
-   theme-matched background only at the widths where the sidebar overlays content. */
-@media (max-width: 959.98px) {
-    html[data-theme="light"] .bd-sidebar-primary {
-        background-color: #faf5f2 !important;
-    }
-    html[data-theme="dark"] .bd-sidebar-primary {
-        background-color: #151111 !important;
+@media (max-width: 576px) {
+    .bd-article:not(:has(> .hero-container)) h1 {
+        font-size: 2.25rem;
+        overflow-wrap: anywhere;
     }
 }
 
-@media (max-width: 1199.98px) {
-    html[data-theme="light"] .bd-sidebar-secondary {
-        background-color: #faf5f2 !important;
-    }
-    html[data-theme="dark"] .bd-sidebar-secondary {
-        background-color: #151111 !important;
-    }
-}
-
-/* Reset PyData's code-badge styling on sidebar nav links so they render as plain text. */
-.bd-sidebar-primary li a code.literal,
-.bd-sidebar-primary li a code.xref,
-.bd-sidebar-primary li a code.docutils {
-    background-color: transparent !important;
+/* Module names in headings read as code, not as a red chip. */
+.bd-article:not(:has(> .hero-container)) h1 code.literal,
+.bd-article:not(:has(> .hero-container)) h2 code.literal,
+.bd-article:not(:has(> .hero-container)) h3 code.literal {
+    font-family: var(--fury-font-mono);
+    font-size: 0.88em;
+    font-weight: 600;
+    color: var(--fury-ink) !important;
+    background: none !important;
     border: none !important;
-    border-radius: 0 !important;
     padding: 0 !important;
-    font-family: inherit !important;
-    font-size: inherit !important;
-    color: inherit !important;
 }
 
-/* --- CODE BLOCK OVERRIDES --- */
-/* PyData sets `pre { background: var(--pst-color-surface) }` globally, which covers our
-   custom div.highlight background. We override div.highlight and reset pre inside it. */
-html[data-theme="light"] div.highlight {
-    background-color: #fcfcfc !important;
-    border: 1px solid #e0e0e0 !important;
-    border-radius: 4px;
+.bd-article:not(:has(> .hero-container)) a.headerlink {
+    color: var(--fury-faint);
+    font-weight: 400;
+    text-decoration: none;
 }
-html[data-theme="light"] div.highlight pre {
-    background-color: transparent !important;
-    border: none !important;
+
+.bd-article:not(:has(> .hero-container)) a.headerlink:hover {
+    color: var(--fury-red);
+}
+
+.bd-article:not(:has(> .hero-container)) p,
+.bd-article:not(:has(> .hero-container)) li {
+    line-height: 1.7;
+}
+
+/* --- Links: thin, offset underline that strengthens on hover --- */
+.bd-article:not(:has(> .hero-container)) a {
+    text-decoration-line: underline;
+    text-decoration-color: var(--fury-red-line);
+    text-decoration-thickness: 1px !important;
+    text-underline-offset: 0.22em;
+    transition: color var(--fury-speed), text-decoration-color var(--fury-speed);
+}
+
+.bd-article:not(:has(> .hero-container)) a:hover {
+    text-decoration-color: currentColor;
+}
+
+/* Links inside code blocks (Sphinx-Gallery API backrefs) stay quiet. */
+.bd-article:not(:has(> .hero-container)) div.highlight a {
+    text-decoration: none;
+}
+
+.bd-article:not(:has(> .hero-container)) div.highlight a:hover {
+    text-decoration: underline;
+    text-decoration-color: currentColor;
+}
+
+/* A link that is only code is styled by the code chip, without an underline. */
+.bd-article:not(:has(> .hero-container)) a:has(> code:only-child) {
+    text-decoration: none;
+}
+
+/* --- Inline code chips --- */
+.bd-article:not(:has(> .hero-container)) code.docutils.literal:not(.download),
+.bd-article:not(:has(> .hero-container)) code.xref:not(.download) {
+    font-size: 0.86em;
+    padding: 0.12em 0.4em;
+    border-radius: 5px;
+    color: var(--fury-red-strong);
+    background-color: var(--fury-red-soft);
+    border: 1px solid var(--fury-red-line);
+    border-color: color-mix(in srgb, var(--fury-red) 14%, transparent);
+}
+
+html[data-theme="dark"] .bd-article:not(:has(> .hero-container)) code.docutils.literal:not(.download),
+html[data-theme="dark"] .bd-article:not(:has(> .hero-container)) code.xref:not(.download) {
+    color: var(--fury-red);
+}
+
+.bd-article:not(:has(> .hero-container)) a > code.xref:not(.download) {
+    font-weight: 600;
+    transition: background-color var(--fury-speed), border-color var(--fury-speed);
+}
+
+.bd-article:not(:has(> .hero-container)) a:hover > code.xref:not(.download) {
+    background-color: color-mix(in srgb, var(--fury-red) 12%, transparent);
+    border-color: var(--fury-red-line);
+}
+
+/* --- Code blocks: framed card with the shared radius --- */
+div.highlight {
+    position: relative;
+    background-color: var(--fury-surface) !important;
+    border: 1px solid var(--fury-line) !important;
+    border-radius: var(--fury-radius-lg);
+    box-shadow: var(--fury-shadow-sm);
 }
 
 html[data-theme="dark"] div.highlight {
-    background-color: #151111 !important;
-    border: 1px solid #332b2b !important;
-    border-radius: 4px;
+    background-color: #130e0e !important;
 }
-html[data-theme="dark"] div.highlight pre {
+
+div.highlight pre {
     background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 1.1rem 1.25rem;
+    font-size: 0.86rem;
+    line-height: 1.6;
+}
+
+/* sphinx-copybutton */
+button.copybtn {
+    border-radius: var(--fury-radius-sm) !important;
+    border-color: var(--fury-line-strong) !important;
+    background-color: var(--fury-surface) !important;
+    transition: opacity var(--fury-speed), border-color var(--fury-speed) !important;
+}
+
+button.copybtn:hover {
+    border-color: var(--fury-red-line) !important;
+}
+
+/* --- Admonitions --- */
+.bd-article:not(:has(> .hero-container)) .admonition,
+.bd-article:not(:has(> .hero-container)) div.admonition {
+    border-radius: var(--fury-radius-lg) !important;
+    box-shadow: none !important;
+    border: 1px solid var(--fury-line) !important;
+    border-left: 3px solid var(--fury-red) !important;
+    overflow: hidden;
+}
+
+.bd-article:not(:has(> .hero-container)) .admonition.note,
+.bd-article:not(:has(> .hero-container)) .admonition.info {
+    background-color: var(--fury-surface) !important;
+}
+
+.bd-article:not(:has(> .hero-container)) .admonition.note > .admonition-title,
+.bd-article:not(:has(> .hero-container)) .admonition.info > .admonition-title {
+    background-color: var(--fury-red-soft) !important;
+    color: var(--fury-red) !important;
+    font-weight: 700;
+}
+
+.bd-article:not(:has(> .hero-container)) .admonition.note > .admonition-title::before,
+.bd-article:not(:has(> .hero-container)) .admonition.info > .admonition-title::before {
+    color: var(--fury-red) !important;
+}
+
+.bd-article:not(:has(> .hero-container)) .admonition > .admonition-title::after {
+    color: var(--fury-red) !important;
+}
+
+/* --- Tables --- */
+.bd-article:not(:has(> .hero-container)) table.table {
+    border-radius: var(--fury-radius);
+    overflow: hidden;
+}
+
+.bd-article:not(:has(> .hero-container)) table.table th {
+    font-weight: 700;
+    color: var(--fury-ink);
+}
+
+.bd-article:not(:has(> .hero-container)) table.table td,
+.bd-article:not(:has(> .hero-container)) table.table th {
+    border-color: var(--fury-line);
+}
+
+.bd-article:not(:has(> .hero-container)) table.table tbody tr {
+    transition: background-color var(--fury-speed);
+}
+
+.bd-article:not(:has(> .hero-container)) table.table tbody tr:hover {
+    background-color: var(--fury-hover);
+}
+
+/* Autosummary tables (API module pages): names as plain red code. */
+.bd-article:not(:has(> .hero-container)) table.autosummary code.xref:not(.download) {
+    background: none;
+    border: none;
+    padding: 0;
+    font-size: 0.9em;
+}
+
+.bd-article:not(:has(> .hero-container)) table.autosummary td:first-child {
+    white-space: normal;
+    color: var(--fury-faint);
+    font-size: 0.92em;
+}
+
+/* --- API index: modules as section headers over a grid of entries --- */
+.bd-article:not(:has(> .hero-container)) .toctree-wrapper ul {
+    list-style: none;
+    padding-left: 0;
+    margin: 0;
+}
+
+.bd-article:not(:has(> .hero-container)) .toctree-wrapper a {
+    text-decoration: none;
+}
+
+.bd-article:not(:has(> .hero-container)) .toctree-wrapper code.xref:not(.download),
+.bd-article:not(:has(> .hero-container)) .toctree-wrapper code.docutils.literal:not(.download) {
+    background: none;
+    border: none;
+    padding: 0;
+    font-size: 0.88em;
+}
+
+.bd-article:not(:has(> .hero-container)) .toctree-wrapper li.toctree-l1 {
+    padding: 1rem 0;
+    border-top: 1px solid var(--fury-line);
+}
+
+.bd-article:not(:has(> .hero-container)) .toctree-wrapper li.toctree-l1 > a {
+    font-weight: 700;
+    color: var(--fury-ink);
+}
+
+.bd-article:not(:has(> .hero-container)) .toctree-wrapper li.toctree-l1 > a:hover {
+    color: var(--fury-red);
+}
+
+.bd-article:not(:has(> .hero-container)) .toctree-wrapper li.toctree-l1 > a > code {
+    font-size: 1.05rem !important;
+    color: var(--fury-ink) !important;
+}
+
+.bd-article:not(:has(> .hero-container)) .toctree-wrapper li.toctree-l1 > a:hover > code {
+    color: var(--fury-red) !important;
+}
+
+.bd-article:not(:has(> .hero-container)) .toctree-wrapper li.toctree-l1 > ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 0.25rem 1.5rem;
+    margin-top: 0.6rem;
+}
+
+/* Long dotted names wrap inside their column instead of widening it. */
+.bd-article:not(:has(> .hero-container)) .toctree-wrapper li.toctree-l2 {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+/* Sphinx keeps code on one line by default, which would block the wrap. */
+.bd-article:not(:has(> .hero-container)) .toctree-wrapper code,
+.bd-article:not(:has(> .hero-container)) .toctree-wrapper code .pre {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+/* Second-level entries: one monospace voice whether or not Sphinx wrapped
+   the name in code. */
+.bd-article:not(:has(> .hero-container)) .toctree-wrapper li.toctree-l2 > a,
+.bd-article:not(:has(> .hero-container)) .toctree-wrapper li.toctree-l2 > a > code {
+    font-family: var(--fury-font-mono);
+    font-size: 0.9rem !important;
+    font-weight: 600;
+    color: var(--fury-text) !important;
+}
+
+.bd-article:not(:has(> .hero-container)) .toctree-wrapper li.toctree-l2 > a:hover,
+.bd-article:not(:has(> .hero-container)) .toctree-wrapper li.toctree-l2 > a:hover > code {
+    color: var(--fury-red) !important;
+}
+
+.bd-article:not(:has(> .hero-container)) .toctree-wrapper li.toctree-l2 > ul {
+    margin: 0.1rem 0 0.5rem 0.15rem;
+    padding-left: 0.6rem;
+    border-left: 1px solid var(--fury-line);
+    font-size: 0.85rem;
+    line-height: 1.6;
+}
+
+.bd-article:not(:has(> .hero-container)) .toctree-wrapper li.toctree-l3 a,
+.bd-article:not(:has(> .hero-container)) .toctree-wrapper li.toctree-l3 code {
+    color: var(--fury-faint) !important;
+    font-weight: 400;
+}
+
+.bd-article:not(:has(> .hero-container)) .toctree-wrapper li.toctree-l3 a:hover,
+.bd-article:not(:has(> .hero-container)) .toctree-wrapper li.toctree-l3 a:hover code {
+    color: var(--fury-red) !important;
+}
+
+/* --- API signatures --- */
+.bd-article:not(:has(> .hero-container)) dl.py > dt {
+    font-family: var(--fury-font-mono);
+    font-size: 0.9rem;
+    background: var(--fury-surface);
+    border: 1px solid var(--fury-line);
+    border-left: 3px solid var(--fury-red);
+    border-radius: var(--fury-radius);
+    padding: 0.6rem 0.9rem;
+}
+
+.bd-article:not(:has(> .hero-container)) dl.py > dt .sig-name {
+    color: var(--fury-red);
+}
+
+.bd-article:not(:has(> .hero-container)) dl.py > dt .sig-prename,
+.bd-article:not(:has(> .hero-container)) dl.py > dt .property {
+    color: var(--fury-faint);
+}
+
+.bd-article:not(:has(> .hero-container)) dl.py > dt .viewcode-link,
+.bd-article:not(:has(> .hero-container)) dl.py > dt a.reference {
+    text-decoration: none;
+}
+
+.bd-article:not(:has(> .hero-container)) dl.field-list > dt {
+    font-family: var(--fury-font-display);
+    font-weight: 600;
+    color: var(--fury-ink);
+}
+
+/* --- Previous / next: cards with an eyebrow label --- */
+.prev-next-area {
+    display: flex;
+    gap: 1rem;
+    margin-top: 3rem;
+}
+
+.prev-next-area a {
+    flex: 1 1 0;
+    max-width: 50%;
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    padding: 1rem 1.25rem;
+    background: var(--fury-surface);
+    border: 1px solid var(--fury-line);
+    border-radius: var(--fury-radius-lg);
+    text-decoration: none !important;
+}
+
+.prev-next-area a.right-next {
+    margin-left: auto;
+    justify-content: flex-end;
+    text-align: right;
+}
+
+.prev-next-area a:hover {
+    border-color: var(--fury-red-line);
+    box-shadow: var(--fury-shadow-sm);
+    transform: translateY(-2px);
+}
+
+.prev-next-area a i {
+    color: var(--fury-faint);
+    transition: color var(--fury-speed), transform var(--fury-speed) var(--fury-ease);
+}
+
+.prev-next-area a:hover i {
+    color: var(--fury-red);
+}
+
+.prev-next-area a.left-prev:hover i {
+    transform: translateX(-3px);
+}
+
+.prev-next-area a.right-next:hover i {
+    transform: translateX(3px);
+}
+
+.prev-next-area a p.prev-next-subtitle {
+    margin: 0 0 0.15rem 0;
+    font-family: var(--fury-font-mono);
+    font-size: 0.75rem;
+    color: var(--fury-gold);
+    text-transform: lowercase !important;
+}
+
+.prev-next-area a p.prev-next-title,
+.prev-next-area a:visited p.prev-next-title {
+    margin: 0;
+    font-family: var(--fury-font-display);
+    font-size: 1.15rem;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--fury-ink);
+    text-decoration: none !important;
+}
+
+.prev-next-area a:hover p.prev-next-title {
+    color: var(--fury-red);
+}
+
+.prev-next-area .prev-next-info {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+/* Phones: two side-by-side cards are too narrow for the titles. */
+@media (max-width: 576px) {
+    .prev-next-area {
+        flex-direction: column;
+    }
+
+    .prev-next-area a,
+    .prev-next-area a.right-next {
+        flex: none;
+        width: 100%;
+        max-width: 100%;
+        margin: 0;
+    }
+}
+
+/* --- Sphinx-Gallery thumbnails: the shared card, image on top --- */
+.sphx-glr-thumbnails {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)) !important;
+    gap: 1rem !important;
+    margin: 1.25rem 0 0.5rem 0;
+}
+
+.sphx-glr-thumbcontainer {
+    width: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 6px !important;
+    display: flex !important;
+    flex-direction: column;
+    justify-content: flex-start !important;
+    align-items: stretch !important;
+    box-shadow: var(--fury-shadow-sm) !important;
+}
+
+/* The tooltip overlay and the card-sized link follow the card's corners. */
+.sphx-glr-thumbcontainer[tooltip]::before,
+.sphx-glr-thumbcontainer[tooltip]:hover::after,
+.sphx-glr-thumbcontainer p,
+.sphx-glr-thumbcontainer a.internal {
+    border-radius: inherit;
+}
+
+.sphx-glr-thumbcontainer a.internal:focus-visible {
+    outline: 2px solid var(--fury-red);
+    outline-offset: 3px;
+    box-shadow: none;
+}
+
+.sphx-glr-thumbcontainer:hover {
+    box-shadow: var(--fury-shadow) !important;
+    border-color: var(--fury-red-line) !important;
+}
+
+.sphx-glr-thumbcontainer img {
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    height: auto !important;
+    aspect-ratio: 10 / 7;
+    object-fit: cover;
+    border-radius: var(--fury-radius) !important;
+    background: #000000 !important; /* PyData puts white behind transparent images in dark mode */
+    margin: 0 !important;
+}
+
+.sphx-glr-thumbcontainer .sphx-glr-thumbnail-title {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0.7rem 0.45rem 0.55rem 0.45rem !important;
+    text-align: left !important;
+    font-size: 0.92rem !important;
+    font-weight: 600;
+    line-height: 1.35 !important;
+    color: var(--fury-ink);
+    transition: color var(--fury-speed);
+}
+
+.sphx-glr-thumbcontainer:hover .sphx-glr-thumbnail-title {
+    color: var(--fury-red);
+}
+
+/* Example pages: download buttons and timing line. */
+div.sphx-glr-download a {
+    border-radius: var(--fury-radius) !important;
+    box-shadow: none !important;
+    transition: background-color var(--fury-speed), transform var(--fury-speed) var(--fury-ease);
+}
+
+div.sphx-glr-download a:hover {
+    transform: translateY(-1px);
+}
+
+div.sphx-glr-download a code.download {
+    color: inherit !important;
+    background: none !important;
     border: none !important;
 }
 
-
-/* --- SPHINX GALLERY DOWNLOAD BUTTON --- */
-div.sphx-glr-download a code.download {
-    color: inherit !important;
+p.sphx-glr-script-out,
+p.sphx-glr-timing {
+    color: var(--fury-faint);
+    font-family: var(--fury-font-mono);
+    font-size: 0.8rem;
 }
 
-/* --- ADMONITION OVERRIDES --- */
-html[data-theme="light"] .admonition.note,
-html[data-theme="light"] .admonition.info {
-    border-color: #cc0000 !important;
-    background-color: #faf5f2 !important;
-}
-html[data-theme="light"] .admonition.note > .admonition-title,
-html[data-theme="light"] .admonition.info > .admonition-title {
-    background-color: rgba(230, 0, 0, 0.08) !important;
-    color: #e60000 !important;
-}
-html[data-theme="light"] .admonition.note > .admonition-title::before,
-html[data-theme="light"] .admonition.info > .admonition-title::before {
-    color: #e60000 !important;
+.sphx-glr-single-img,
+.sphx-glr-multi-img img {
+    border-radius: var(--fury-radius-lg);
+    border: 1px solid var(--fury-line);
+    box-shadow: var(--fury-shadow-sm);
 }
 
-html[data-theme="dark"] .admonition.note,
-html[data-theme="dark"] .admonition.info {
-    border-color: rgba(255, 68, 68, 0.4) !important;
-    background-color: #151111 !important;
-}
-html[data-theme="dark"] .admonition.note > .admonition-title,
-html[data-theme="dark"] .admonition.info > .admonition-title {
-    background-color: rgba(255, 68, 68, 0.1) !important;
-    color: #ff4444 !important;
-}
-html[data-theme="dark"] .admonition.note > .admonition-title::before,
-html[data-theme="dark"] .admonition.info > .admonition-title::before {
-    color: #ff4444 !important;
-}
+/* ===================================================================== */
+/* 5. COMMUNITY PAGE                                                     */
+/* ===================================================================== */
 
-/* --- BACK TO TOP BUTTON --- */
-#pst-back-to-top,
-#pst-back-to-top * {
-    color: #ffffff !important;
-}
-
-/* --- COMMUNITY PAGE GITHUB STATS --- */
 .github_visualization_basic_stats_container {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
@@ -510,14 +1387,8 @@ html[data-theme="dark"] .admonition.info > .admonition-title::before {
 
 .github_visualization_basic_stats {
     position: relative;
-    border-radius: 12px;
     padding: 20px 25px;
     overflow: hidden;
-    transition: transform 0.2s, box-shadow 0.2s;
-}
-
-.github_visualization_basic_stats:hover {
-    transform: translateY(-2px);
 }
 
 .stat_holder {
@@ -533,6 +1404,7 @@ html[data-theme="dark"] .admonition.info > .admonition-title::before {
     font-weight: 600;
     display: flex;
     align-items: baseline;
+    color: var(--fury-text);
 }
 
 .basic_stat_icon_holder {
@@ -543,15 +1415,18 @@ html[data-theme="dark"] .admonition.info > .admonition-title::before {
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+    background-color: var(--fury-red-soft);
 }
 
 .basic_stat_icon {
     font-size: 1.5rem;
+    color: var(--fury-red);
 }
 
 .stat-value {
-    font-size: 2.2rem;
-    font-weight: 800;
+    font-family: var(--fury-font-display);
+    font-size: 2.4rem;
+    font-weight: 700;
     color: #4caf50;
     margin-right: 8px;
 }
@@ -563,64 +1438,11 @@ html[data-theme="dark"] .admonition.info > .admonition-title::before {
     font-size: 130px;
     z-index: 0;
     pointer-events: none;
+    color: var(--fury-red);
+    opacity: 0.04;
 }
 
-/* Light mode specific styles for stats */
-html[data-theme="light"] .github_visualization_basic_stats {
-    background-color: #ffffff;
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.04);
-    border: 1px solid rgba(0, 0, 0, 0.05);
-}
-
-html[data-theme="light"] .github_visualization_basic_stats:hover {
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
-}
-
-html[data-theme="light"] .basic_stat_icon_holder {
-    background-color: rgba(230, 0, 0, 0.08);
-}
-
-html[data-theme="light"] .basic_stat_icon {
-    color: #e60000;
-}
-
-html[data-theme="light"] .stat_holder > span {
-    color: #333333;
-}
-
-html[data-theme="light"] .background_icon {
-    color: rgba(230, 0, 0, 0.03);
-}
-
-/* Dark mode specific styles for stats */
-html[data-theme="dark"] .github_visualization_basic_stats {
-    background-color: rgba(25, 21, 21, 0.8);
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-html[data-theme="dark"] .github_visualization_basic_stats:hover {
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
-    border-color: rgba(255, 255, 255, 0.15);
-}
-
-html[data-theme="dark"] .basic_stat_icon_holder {
-    background-color: rgba(255, 68, 68, 0.12);
-}
-
-html[data-theme="dark"] .basic_stat_icon {
-    color: #ff4444;
-}
-
-html[data-theme="dark"] .stat_holder > span {
-    color: #e0e0e0;
-}
-
-html[data-theme="dark"] .background_icon {
-    color: rgba(255, 68, 68, 0.03);
-}
-
-/* --- JOIN US BUTTONS OVERRIDE --- */
+/* --- Join us buttons --- */
 .join-us__container {
     display: flex;
     gap: 15px;
@@ -635,42 +1457,21 @@ html[data-theme="dark"] .background_icon {
     align-items: center;
     justify-content: center;
     text-decoration: none !important;
-    transition: transform 0.2s, background-color 0.2s;
+    background-color: var(--fury-red-soft);
+    transition: transform var(--fury-speed) var(--fury-ease), background-color var(--fury-speed);
 }
 
 .join-us__icon-background:hover {
     transform: scale(1.1);
+    background-color: color-mix(in srgb, var(--fury-red) 18%, transparent);
 }
 
 .join-us__icon {
     font-size: 1.5rem;
+    color: var(--fury-red);
 }
 
-html[data-theme="light"] .join-us__icon-background {
-    background-color: rgba(230, 0, 0, 0.08);
-}
-
-html[data-theme="light"] .join-us__icon-background:hover {
-    background-color: rgba(230, 0, 0, 0.15);
-}
-
-html[data-theme="light"] .join-us__icon {
-    color: #e60000;
-}
-
-html[data-theme="dark"] .join-us__icon-background {
-    background-color: rgba(255, 68, 68, 0.12);
-}
-
-html[data-theme="dark"] .join-us__icon-background:hover {
-    background-color: rgba(255, 68, 68, 0.25);
-}
-
-html[data-theme="dark"] .join-us__icon {
-    color: #ff4444;
-}
-
-/* --- CONTRIBUTORS LIST --- */
+/* --- Contributors list --- */
 #github_visualization_contributors_wrapper {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
@@ -692,14 +1493,8 @@ html[data-theme="dark"] .join-us__icon {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 4px; /* Reduced gap between rows */
+    gap: 4px;
     padding: 15px 20px;
-    border-radius: 12px;
-    transition: transform 0.2s, box-shadow 0.2s;
-}
-
-.github_visualization_contributor_info:hover {
-    transform: translateY(-2px);
 }
 
 .github_visualization_contributor_stat_row {
@@ -711,7 +1506,7 @@ html[data-theme="dark"] .join-us__icon {
 
 .stat_icon_holder {
     width: 40px;
-    height: 30px; /* Reduced height to remove extra space */
+    height: 30px;
     flex-shrink: 0;
     display: flex;
     align-items: center;
@@ -719,16 +1514,17 @@ html[data-theme="dark"] .join-us__icon {
 }
 
 .stat_icon {
-    font-size: 1.1rem; /* Slightly smaller icon to fit nicely */
+    font-size: 1.1rem;
+    color: var(--fury-faint);
 }
 
 .github_visualization_contributor_img_holder {
-    width: 40px; /* Matching width with icon holder */
+    width: 40px;
     height: 40px;
     border-radius: 50%;
     overflow: hidden;
     flex-shrink: 0;
-    border: 2px solid rgba(0,0,0,0.05);
+    border: 2px solid var(--fury-line);
 }
 
 .github_visualization_contributor_img {
@@ -744,6 +1540,7 @@ html[data-theme="dark"] .join-us__icon {
     overflow: hidden;
     text-overflow: ellipsis;
     width: 100%;
+    color: var(--fury-ink);
 }
 
 .github_visualization_contributor_diffs {
@@ -758,67 +1555,23 @@ html[data-theme="dark"] .join-us__icon {
     font-weight: 600;
 }
 
-html[data-theme="light"] .github_visualization_contributor_info {
-    background-color: #ffffff;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.04);
-    border: 1px solid rgba(0,0,0,0.05);
+.github_visualization_contributor_commits {
+    color: var(--fury-muted);
 }
 
-html[data-theme="light"] .github_visualization_contributor_info:hover {
-    box-shadow: 0 4px 12px rgba(0,0,0,0.08);
-}
-
-html[data-theme="light"] .github_visualization_contributor_name {
-    color: #333333;
-}
-
-html[data-theme="light"] .github_visualization_contributor_commits {
-    color: #666666;
-}
-
-html[data-theme="light"] .github_visualization_contributor_additions {
+.github_visualization_contributor_additions {
     color: #4caf50;
 }
 
-html[data-theme="light"] .github_visualization_contributor_deletions {
+.github_visualization_contributor_deletions {
     color: #f44336;
 }
 
-html[data-theme="light"] .stat_icon {
-    color: #666666;
-}
-
-html[data-theme="dark"] .github_visualization_contributor_info {
-    background-color: rgba(25, 21, 21, 0.8);
-    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
-    border: 1px solid rgba(255,255,255,0.08);
-}
-
-html[data-theme="dark"] .github_visualization_contributor_info:hover {
-    box-shadow: 0 4px 12px rgba(0,0,0,0.4);
-    border-color: rgba(255,255,255,0.15);
-}
-
-html[data-theme="dark"] .github_visualization_contributor_name {
-    color: #e0e0e0;
-}
-
-html[data-theme="dark"] .github_visualization_contributor_commits {
-    color: #aaaaaa;
-}
-
-html[data-theme="dark"] .github_visualization_contributor_additions {
-    color: #4caf50;
-}
-
-html[data-theme="dark"] .github_visualization_contributor_deletions {
-    color: #f44336;
-}
-
-html[data-theme="dark"] .github_visualization_contributor_img_holder {
-    border-color: rgba(255,255,255,0.1);
-}
-
-html[data-theme="dark"] .stat_icon {
-    color: #aaaaaa;
+/* Honor reduced-motion preferences for every hover lift above. */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        transition-duration: 0.01ms !important;
+    }
 }
