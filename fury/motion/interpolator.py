@@ -1,5 +1,7 @@
 """Interpolation functions for keyframes."""
 
+from bisect import bisect_left, bisect_right
+
 import numpy as np
 from scipy.interpolate import splev, splprep
 from scipy.spatial import transform
@@ -71,9 +73,16 @@ def spline_interpolator(keyframes, degree):
         np.ndarray
             Interpolated value at time t.
         """
-        t0 = get_previous_timestamp(timestamps, t)
-        t1 = get_next_timestamp(timestamps, t)
-        mi_index = np.where(timestamps == t0)[0][0]
+        if t != t:
+            mi_index = 0
+            t0, t1 = timestamps[0], timestamps[-1]
+        else:
+            last = len(timestamps) - 2
+            segment_index = max(0, min(bisect_right(timestamps, t) - 1, last))
+            t0, t1 = timestamps[segment_index], timestamps[segment_index + 1]
+            mi_index = segment_index
+            if mi_index > 0 and timestamps[mi_index] == timestamps[mi_index - 1]:
+                mi_index = bisect_left(timestamps, timestamps[mi_index])
         dt = get_time_tau(t, t0, t1)
         section = cumulative_dist_sum[mi_index]
         ts = (section + dt * distances[mi_index]) / distances_sum

@@ -1,5 +1,7 @@
 """Interpolation functions for keyframes."""
 
+from bisect import bisect_right
+
 import numpy as np
 from scipy.spatial import transform
 
@@ -70,10 +72,11 @@ def get_previous_timestamp(timestamps, current_time, *, include_last=False):
     float or int
         The previous timestamp.
     """
-    for timestamp in timestamps[::-1] if include_last else timestamps[-2::-1]:
-        if timestamp <= current_time:
-            return timestamp
-    return timestamps[0]
+    if current_time != current_time:
+        return timestamps[0]
+    last_index = len(timestamps) - (1 if include_last else 2)
+    index = max(0, min(bisect_right(timestamps, current_time) - 1, last_index))
+    return timestamps[index]
 
 
 def get_next_timestamp(timestamps, current_time, *, include_first=False):
@@ -85,7 +88,7 @@ def get_next_timestamp(timestamps, current_time, *, include_first=False):
     timestamps : ndarray
         Sorted list of timestamps.
     current_time : float or int
-        The time to get previous timestamp for.
+        The time to get next timestamp for.
     include_first : bool, optional
         If `True`, even the first timestamp will be considered a valid next
         timestamp.
@@ -95,10 +98,13 @@ def get_next_timestamp(timestamps, current_time, *, include_first=False):
     float or int
         The next timestamp.
     """
-    for timestamp in timestamps[:] if include_first else timestamps[1:]:
-        if timestamp > current_time:
-            return timestamp
-    return timestamps[-1]
+    if current_time != current_time:
+        return timestamps[-1]
+    first_index = 0 if include_first else 1
+    index = min(
+        max(bisect_right(timestamps, current_time), first_index), len(timestamps) - 1
+    )
+    return timestamps[index]
 
 
 def get_timestamps_from_keyframes(keyframes):
