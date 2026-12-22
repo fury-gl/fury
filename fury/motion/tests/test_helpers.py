@@ -1,5 +1,6 @@
 import numpy as np
 import numpy.testing as npt
+import pytest
 
 import fury.motion.helpers as helpers
 import fury.testing as ft
@@ -85,6 +86,132 @@ def test_get_previous_timestamp():
     ft.assert_equal(ts, 5)
     ts = helpers.get_previous_timestamp(timestamps, 7, include_last=True)
     ft.assert_equal(ts, 6)
+
+
+@pytest.mark.parametrize(
+    ("time", "previous", "previous_last", "next_", "next_first"),
+    [
+        (0, 1, 1, 3, 1),
+        (1, 1, 1, 3, 3),
+        (2, 1, 1, 3, 3),
+        (3, 3, 3, 5, 5),
+        (4, 3, 3, 5, 5),
+        (5, 3, 5, 5, 5),
+        (6, 3, 5, 5, 5),
+    ],
+)
+def test_timestamp_boundaries(time, previous, previous_last, next_, next_first):
+    timestamps = np.array([1, 3, 5])
+    for result, expected in (
+        (helpers.get_previous_timestamp(timestamps, time), previous),
+        (
+            helpers.get_previous_timestamp(timestamps, time, include_last=True),
+            previous_last,
+        ),
+        (helpers.get_next_timestamp(timestamps, time), next_),
+        (helpers.get_next_timestamp(timestamps, time, include_first=True), next_first),
+    ):
+        assert result == expected
+        assert isinstance(result, timestamps.dtype.type)
+
+
+@pytest.mark.parametrize("timestamps", [np.array([3]), np.array([1, 5])])
+def test_timestamp_short_arrays(timestamps):
+    for time in (0, 1, 3, 5, 6):
+        for flag in (False, True):
+            previous = next(
+                (
+                    v
+                    for v in (timestamps[::-1] if flag else timestamps[-2::-1])
+                    if v <= time
+                ),
+                timestamps[0],
+            )
+            following = next(
+                (v for v in (timestamps if flag else timestamps[1:]) if v > time),
+                timestamps[-1],
+            )
+            assert (
+                helpers.get_previous_timestamp(timestamps, time, include_last=flag)
+                == previous
+            )
+            assert (
+                helpers.get_next_timestamp(timestamps, time, include_first=flag)
+                == following
+            )
+
+
+@pytest.mark.parametrize(
+    ("function", "flag"),
+    [
+        (helpers.get_previous_timestamp, "include_last"),
+        (helpers.get_next_timestamp, "include_first"),
+    ],
+)
+@pytest.mark.parametrize("enabled", [False, True])
+def test_timestamp_empty(function, flag, enabled):
+    with pytest.raises(IndexError):
+        function(np.array([]), 0, **{flag: enabled})
+
+
+@pytest.mark.parametrize(
+    "timestamps",
+    [
+        np.array([1, 3, 3, 5]),
+        np.array([1, 3, 3, 5], dtype=np.float32),
+        np.array([1, 3, 3, 5], dtype=np.float64),
+        np.array([2**53, 2**53 + 1, 2**53 + 2], dtype=np.int64),
+    ],
+)
+def test_timestamp_matches_scalar_scan(timestamps):
+    times = (
+        0,
+        1,
+        2.99999999,
+        3,
+        4,
+        5,
+        6,
+        float("nan"),
+        np.float32(3),
+        np.float64(3),
+        np.int64(3),
+        np.uint64(2**53),
+    )
+    for time in times:
+        for flag in (False, True):
+            previous = next(
+                (
+                    v
+                    for v in (timestamps[::-1] if flag else timestamps[-2::-1])
+                    if v <= time
+                ),
+                timestamps[0],
+            )
+            following = next(
+                (v for v in (timestamps if flag else timestamps[1:]) if v > time),
+                timestamps[-1],
+            )
+            assert (
+                helpers.get_previous_timestamp(timestamps, time, include_last=flag)
+                == previous
+            )
+            assert (
+                helpers.get_next_timestamp(timestamps, time, include_first=flag)
+                == following
+            )
+
+
+def test_timestamp_float32_near_key():
+    timestamps = np.array([1, 2, 3], dtype=np.float32)
+    time = 1.99999999
+    # Compare against the actual scalar comparisons on the installed NumPy.
+    previous = next((v for v in timestamps[::-1] if v <= time), timestamps[0])
+    following = next((v for v in timestamps if v > time), timestamps[-1])
+    assert (
+        helpers.get_previous_timestamp(timestamps, time, include_last=True) == previous
+    )
+    assert helpers.get_next_timestamp(timestamps, time, include_first=True) == following
 
 
 def test_get_time_tau():

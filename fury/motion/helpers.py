@@ -51,6 +51,43 @@ def compose_transform_matrix(
     return local
 
 
+def _timestamp_search_right(timestamps, current_time):
+    """
+    Find the right insertion point using scalar comparison semantics.
+
+    Parameters
+    ----------
+    timestamps : ndarray
+        Nonempty sorted timestamps.
+    current_time : float or int
+        Time to search for.
+
+    Returns
+    -------
+    int or None
+        Right insertion point, or None for a NaN query.
+    """
+    first = timestamps[0]
+    if current_time != current_time:
+        return None
+
+    if timestamps.dtype.kind in "iu" and isinstance(current_time, (int, np.integer)):
+        limits = np.iinfo(timestamps.dtype)
+        value = int(current_time)
+        if value < limits.min:
+            return 0
+        if value > limits.max:
+            return len(timestamps)
+        if timestamps.dtype.kind != np.asarray(current_time).dtype.kind:
+            query = timestamps.dtype.type(value)
+            return np.searchsorted(timestamps, query, side="right")
+        return np.searchsorted(timestamps, current_time, side="right")
+    else:
+        dtype = np.result_type(first, current_time)
+        query = dtype.type(current_time)
+    return np.searchsorted(timestamps, query, side="right")
+
+
 def get_previous_timestamp(timestamps, current_time, *, include_last=False):
     """
     Return the maximum previous timestamp of a given time.
@@ -70,10 +107,11 @@ def get_previous_timestamp(timestamps, current_time, *, include_last=False):
     float or int
         The previous timestamp.
     """
-    for timestamp in timestamps[::-1] if include_last else timestamps[-2::-1]:
-        if timestamp <= current_time:
-            return timestamp
-    return timestamps[0]
+    right = _timestamp_search_right(timestamps, current_time)
+    if right is None:
+        return timestamps[0]
+    last_index = len(timestamps) - (1 if include_last else 2)
+    return timestamps[max(0, min(right - 1, last_index))]
 
 
 def get_next_timestamp(timestamps, current_time, *, include_first=False):
@@ -85,7 +123,7 @@ def get_next_timestamp(timestamps, current_time, *, include_first=False):
     timestamps : ndarray
         Sorted list of timestamps.
     current_time : float or int
-        The time to get previous timestamp for.
+        The time to get next timestamp for.
     include_first : bool, optional
         If `True`, even the first timestamp will be considered a valid next
         timestamp.
@@ -95,10 +133,11 @@ def get_next_timestamp(timestamps, current_time, *, include_first=False):
     float or int
         The next timestamp.
     """
-    for timestamp in timestamps[:] if include_first else timestamps[1:]:
-        if timestamp > current_time:
-            return timestamp
-    return timestamps[-1]
+    right = _timestamp_search_right(timestamps, current_time)
+    if right is None:
+        return timestamps[-1]
+    first_index = 0 if include_first else 1
+    return timestamps[min(max(right, first_index), len(timestamps) - 1)]
 
 
 def get_timestamps_from_keyframes(keyframes):

@@ -73,7 +73,7 @@ def spline_interpolator(keyframes, degree):
         """
         t0 = get_previous_timestamp(timestamps, t)
         t1 = get_next_timestamp(timestamps, t)
-        mi_index = np.where(timestamps == t0)[0][0]
+        mi_index = np.searchsorted(timestamps, t0, side="left")
         dt = get_time_tau(t, t0, t1)
         section = cumulative_dist_sum[mi_index]
         ts = (section + dt * distances[mi_index]) / distances_sum
