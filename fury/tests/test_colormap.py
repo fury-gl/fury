@@ -136,6 +136,20 @@ def test_scalars_to_lut_indices():
 
 
 @pytest.mark.parametrize(
+    "dtype, values, n_colors, expected",
+    [
+        (np.float16, [-40000, 0, 40000], 2, [0, 1, 1]),
+        (np.float32, [-0.1, 0.05, 0.2], 256, [0, 128, 255]),
+    ],
+    ids=["float16-range-overflow", "float32-bin-edge"],
+)
+def test_scalars_to_lut_indices_numpy_scalar_clim(dtype, values, n_colors, expected):
+    x = np.array(values, dtype=dtype)
+    indices = colormap.scalars_to_lut_indices(x, (x.min(), x.max()), n_colors)
+    npt.assert_array_equal(indices, expected)
+
+
+@pytest.mark.parametrize(
     "values, clim, n_colors, match",
     [
         ([0.0], (5, 0), 3, "clim must be finite"),
