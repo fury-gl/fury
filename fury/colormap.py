@@ -456,7 +456,7 @@ def scalars_to_lut_indices(values, clim, n_colors):
     values are not rounded to the nearest entry. When ``low == high`` every
     value maps to the first index.
     """
-    low, high = clim
+    low, high = (v.item() if isinstance(v, np.generic) else v for v in clim)
     if not (np.isfinite(low) and np.isfinite(high) and low <= high):
         raise ValueError(f"clim must be finite with low <= high, got {clim}.")
     if n_colors < 1:
@@ -464,9 +464,10 @@ def scalars_to_lut_indices(values, clim, n_colors):
     values = np.asarray(values, dtype=float)
     if np.isnan(values).any():
         raise ValueError("values must not contain NaN.")
-    if low == high:
+    span = high - low
+    if span == 0:
         return np.zeros(values.shape, dtype=np.intp)
-    fraction = np.clip((values - low) / (high - low), 0, 1)
+    fraction = np.clip((values - low) / span, 0, 1)
     return np.minimum(fraction * n_colors, n_colors - 1).astype(np.intp)
 
 
