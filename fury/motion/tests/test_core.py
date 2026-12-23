@@ -1,3 +1,5 @@
+from unittest.mock import Mock, call
+
 import numpy as np
 import numpy.testing as npt
 import pytest
@@ -249,6 +251,211 @@ def test_animation_callbacks():
     anim.update_animation(time=2)
 
     assert callback_values == [0, 1, 2]
+
+
+def test_position_evaluated_once_per_update(sample_actor):
+    anim = Animation(actors=sample_actor)
+    position = Mock(side_effect=lambda t: np.array([t, 0, 0]))
+    anim.set_position_interpolator(position, is_evaluator=True)
+
+    anim.update_animation(time=0)
+    position.assert_called_once_with(0)
+
+    events = []
+    anim.add_update_callback(lambda p: events.append(("first", p[0])), prop="position")
+    anim.add_update_callback(lambda p: events.append(("second", p[0])), prop="position")
+    anim.add_update_callback(lambda t: events.append(("time", t)))
+    for t in (1, 2, 2):
+        anim.update_animation(time=t)
+        npt.assert_allclose(sample_actor.local.matrix[:3, 3], [t, 0, 0])
+        assert events == [("first", t), ("second", t), ("time", t)]
+        events.clear()
+
+    assert position.call_args_list == [call(0), call(1), call(2), call(2)]
+
+
+@pytest.mark.parametrize(
+    ("prop", "value"),
+    [
+        ("rotation", [0, 0, 90]),
+        ("rotation", [0, 0, 1, 1]),
+        ("scale", [2, 3, 4]),
+        ("opacity", [[0.5]]),
+        ("color", [[0.2, 0.4, 0.6, 0.8]]),
+    ],
+)
+def test_callback_receives_raw_interpolated_value(sample_actor, prop, value):
+    anim = Animation(actors=sample_actor)
+    evaluator = Mock(return_value=np.array(value))
+    anim.set_interpolator(prop, evaluator, is_evaluator=True)
+    received = []
+    anim.add_update_callback(received.append, prop=prop)
+
+    anim.update_animation(time=1)
+
+    evaluator.assert_called_once_with(1)
+    npt.assert_array_equal(received, [value])
+    if prop == "rotation":
+        expected = transform.Rotation.from_euler("z", 90, degrees=True).as_matrix()
+        npt.assert_allclose(sample_actor.local.matrix[:3, :3], expected, atol=1e-12)
+
+
+@pytest.mark.parametrize("source", ["array", "list", "factory"])
+def test_callback_preserves_value_from_shared_buffer(sample_actor, source):
+    anim = Animation(actors=sample_actor)
+    buffer = [0.0] * 3 if source == "list" else np.empty(3)
+
+    def position(t):
+        buffer[:] = [t, 2, 3]
+        return buffer
+
+    def color(t):
+        buffer[:] = [0.1, 0.2, 0.3]
+        return buffer
+
+    evaluator = Mock(side_effect=position)
+    if source == "factory":
+        anim.set_position(0, [0, 0, 0])
+        anim.set_position_interpolator(lambda keyframes: evaluator)
+    else:
+        anim.set_position_interpolator(evaluator, is_evaluator=True)
+    anim.set_color_interpolator(color, is_evaluator=True)
+    received = []
+    anim.add_update_callback(lambda p: received.append(p.copy()), prop="position")
+
+    anim.update_animation(time=1)
+
+    evaluator.assert_called_once_with(1)
+    npt.assert_array_equal(sample_actor.local.matrix[:3, 3], [1, 2, 3])
+    assert isinstance(received[0], type(buffer))
+    npt.assert_array_equal(received, [[1, 2, 3]])
+
+
+def test_position_override_preserves_raw_callback_value(sample_actor):
+    class ShiftedAnimation(Animation):
+        def get_position(self, t):
+            return super().get_position(t) + [10, 0, 0]
+
+    anim = ShiftedAnimation(actors=sample_actor)
+    position = Mock(side_effect=lambda t: np.array([t, 0, 0]))
+    anim.set_position_interpolator(position, is_evaluator=True)
+    received = []
+    anim.add_update_callback(received.append, prop="position")
+
+    anim.update_animation(time=1)
+
+    npt.assert_array_equal(sample_actor.local.matrix[:3, 3], [11, 0, 0])
+    npt.assert_array_equal(received, [[1, 0, 0]])
+    position.assert_called_once_with(1)
+
+
+def test_instance_position_getter_preserves_raw_callback_value(sample_actor):
+    anim = Animation(actors=sample_actor)
+    anim.set_position_interpolator(lambda t: np.array([t, 0, 0]), is_evaluator=True)
+    anim.get_position = Mock(return_value=np.array([11, 0, 0]))
+    received = []
+    anim.add_update_callback(received.append, prop="position")
+
+    anim.update_animation(time=1)
+
+    anim.get_position.assert_called_once_with(1)
+    npt.assert_array_equal(sample_actor.local.matrix[:3, 3], [11, 0, 0])
+    npt.assert_array_equal(received, [[1, 0, 0]])
+
+
+def test_instance_rotation_getter_preserves_raw_callback_value(sample_actor):
+    anim = Animation(actors=sample_actor)
+    anim.set_rotation_interpolator(lambda t: np.array([0, 0, t]), is_evaluator=True)
+    anim.get_rotation = Mock(return_value=np.array([0, 0, 1, 0]))
+    received = []
+    anim.add_update_callback(received.append, prop="rotation")
+
+    anim.update_animation(time=1)
+
+    anim.get_rotation.assert_called_once_with(1, as_quat=True)
+    npt.assert_allclose(sample_actor.local.matrix[:3, 0], [-1, 0, 0], atol=1e-12)
+    npt.assert_array_equal(received, [[0, 0, 1]])
+
+
+def test_rotation_override_preserves_raw_callback_value(sample_actor):
+    class RotatingAnimation(Animation):
+        def get_rotation(self, t, *, as_quat=False):
+            assert as_quat
+            return transform.Rotation.from_euler("z", 90 * t, degrees=True).as_quat()
+
+    anim = RotatingAnimation(actors=sample_actor)
+    rotation = Mock(side_effect=lambda t: np.array([0, 0, t]))
+    anim.set_rotation_interpolator(rotation, is_evaluator=True)
+
+    anim.update_animation(time=1)
+    npt.assert_allclose(sample_actor.local.matrix[:3, 0], [0, 1, 0], atol=1e-12)
+    rotation.assert_not_called()
+
+    received = []
+    anim.add_update_callback(received.append, prop="rotation")
+    anim.update_animation(time=2)
+    npt.assert_allclose(sample_actor.local.matrix[:3, 0], [-1, 0, 0], atol=1e-12)
+    rotation.assert_called_once_with(2)
+    npt.assert_array_equal(received, [[0, 0, 2]])
+
+
+def test_callback_only_attributes_and_children(sample_actor):
+    parent = Animation(length=2)
+    child = Animation(actors=sample_actor)
+    parent.set_position(0, [1, 0, 0])
+    child.set_position(0, [0, 2, 0])
+    parent.add_child_animation(child)
+    temperature = Mock(side_effect=lambda t: 20 + t)
+    unused = Mock()
+    parent.set_interpolator("temperature", temperature, is_evaluator=True)
+    parent.set_interpolator("unused", unused, is_evaluator=True)
+    events = []
+    parent.add_update_callback(events.append, prop="temperature")
+    parent.add_update_callback(lambda t: events.append(("parent", t)))
+    child.add_update_callback(
+        lambda p: events.append(("child", p.tolist())), prop="position"
+    )
+
+    parent.update_animation(time=3)
+
+    temperature.assert_called_once_with(1)
+    unused.assert_not_called()
+    assert events == [21, ("parent", 1), ("child", [0, 2, 0])]
+    npt.assert_allclose(sample_actor.local.matrix[:3, 3], [1, 2, 0])
+
+
+@pytest.mark.parametrize(
+    ("time", "loop", "expected_times"),
+    [(1, True, [1]), (3, True, [3, 1]), (3, False, [3, 2])],
+)
+def test_scene_evaluation_timestamps(sample_actor, time, loop, expected_times):
+    anim = Animation(actors=sample_actor, length=2, loop=loop)
+    visible = Mock(side_effect=lambda t: t <= 2)
+    anim.set_interpolator("in_scene", visible, is_evaluator=True)
+    anim.set_position_interpolator(lambda t: np.array([t, 0, 0]), is_evaluator=True)
+    received = []
+    anim.add_update_callback(received.append, prop="in_scene")
+
+    anim.update_animation(time=time)
+
+    assert visible.call_args_list == [call(t) for t in expected_times]
+    assert received == [True]
+    assert sample_actor.local.matrix[0, 3] == (1 if time == 1 else 0)
+
+
+def test_hidden_animation_still_calls_property_callbacks(sample_actor):
+    anim = Animation(actors=sample_actor, length=2, loop=False)
+    anim.set_interpolator("in_scene", lambda t: t <= 2, is_evaluator=True)
+    position = Mock(side_effect=lambda t: np.array([t, 0, 0]))
+    anim.set_position_interpolator(position, is_evaluator=True)
+    received = []
+    anim.add_update_callback(received.append, prop="position")
+
+    anim.update_animation(time=3)
+
+    position.assert_called_once_with(2)
+    npt.assert_array_equal(received, [[2, 0, 0]])
+    npt.assert_array_equal(sample_actor.local.matrix, np.eye(4))
 
 
 def test_camera_animation_position():

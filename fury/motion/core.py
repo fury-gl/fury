@@ -1,6 +1,7 @@
 """Animation module."""
 
 from collections import defaultdict
+from copy import deepcopy
 from time import perf_counter
 from warnings import warn
 
@@ -62,6 +63,7 @@ class Animation:
         self._motion_path_actor = None
         # self._transform = Transform()
         self._general_callbacks = []
+        self._callback_values = None
         self._record_callback = None
         self._record_callback_inherited = False
         # Adding actors to the animation
@@ -385,16 +387,15 @@ class Animation:
         else:
             self.set_keyframe("in_scene", timestamp, False)
 
-    def _handle_scene_event(self, timestamp):
+    def _handle_scene_event(self, should_be_in_scene):
         """
-        Handle adding/removing actors from scene at a specific timestamp.
+        Add or remove actors when scene membership changes.
 
         Parameters
         ----------
-        timestamp : float
-            The timestamp to handle the scene event at.
+        should_be_in_scene : bool
+            Whether the animation should be in the scene.
         """
-        should_be_in_scene = self.is_inside_scene_at(timestamp)
         if self._scene is not None:
             if should_be_in_scene and not self._added_to_scene:
                 self._scene.add(*self._actors)
@@ -596,9 +597,11 @@ class Animation:
         ndarray or float or bool
             The interpolated value of the attribute at the given timestamp.
         """
-        value = (
-            self._data.get(attrib, {}).get("interpolator", {}).get("func")(timestamp)
-        )
+        data = self._data.get(attrib, {})
+        value = data.get("interpolator", {}).get("func")(timestamp)
+        if self._callback_values is not None and data.get("callbacks"):
+            # A getter or a later interpolator may mutate the returned buffer.
+            self._callback_values[attrib, timestamp] = deepcopy(value)
         return value
 
     def get_current_value(self, attrib):
@@ -1197,25 +1200,22 @@ class Animation:
         attrib = self._get_attribute_data(prop)
         attrib.get("callbacks", []).append(callback)
 
-    def update_animation(self, *, time=None):
+    def _update_actors(self, time):
         """
-        Update the animation.
-
-        Update the animation at a certain time. This will make sure all
-        attributes are calculated and set to the actors at that given time.
+        Update scene membership and actor properties.
 
         Parameters
         ----------
-        time : float or int, optional
-            The time to update animation at. If None, the animation will play
-            without adding it to a Timeline.
-        """
-        if time is None:
-            time = perf_counter() - self._start_time
+        time : float
+            Requested playback time.
 
-        # handling in/out of scene events
+        Returns
+        -------
+        float
+            Playback time after wrapping or clamping.
+        """
         in_scene = self.is_inside_scene_at(time)
-        self._handle_scene_event(time)
+        self._handle_scene_event(in_scene)
 
         if self.duration:
             if self._loop and time > self.duration:
@@ -1284,11 +1284,42 @@ class Animation:
                                 colors_data[:, :3] = color
                                 actor.geometry.colors.update_range()
 
-        for attrib in self._data:
-            callbacks = self._data.get(attrib, {}).get("callbacks", [])
-            if callbacks != [] and self.is_interpolatable(attrib):
-                value = self.get_value(attrib, time)
-                [cbk(value) for cbk in callbacks]
+        return time
+
+    def update_animation(self, *, time=None):
+        """
+        Update the animation.
+
+        Update the animation at a certain time. This will make sure all
+        attributes are calculated and set to the actors at that given time.
+
+        Parameters
+        ----------
+        time : float or int, optional
+            The time to update animation at. If None, the animation will play
+            without adding it to a Timeline.
+        """
+        if time is None:
+            time = perf_counter() - self._start_time
+
+        # Capture raw samples only while getters update the actors.
+        values = {}
+        previous = self._callback_values
+        self._callback_values = values
+        try:
+            time = self._update_actors(time)
+        finally:
+            self._callback_values = previous
+
+        for attrib, data in self._data.items():
+            callbacks = data.get("callbacks")
+            if callbacks and self.is_interpolatable(attrib):
+                if (attrib, time) in values:
+                    value = values[attrib, time]
+                else:
+                    value = self.get_value(attrib, time)
+                for callback in callbacks:
+                    callback(value)
 
         # Executing general callbacks that's not related to any attribute
         [callback(time) for callback in self._general_callbacks]
