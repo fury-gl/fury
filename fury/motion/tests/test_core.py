@@ -4,7 +4,7 @@ import pytest
 from scipy.spatial import transform
 
 from fury.actor import box
-from fury.lib import PerspectiveCamera
+from fury.lib import PerspectiveCamera, linalg
 from fury.motion import Animation, CameraAnimation
 from fury.motion.helpers import compose_transform_matrix
 from fury.motion.interpolator import (
@@ -128,6 +128,29 @@ def test_compose_transform_matrix():
 
     npt.assert_almost_equal(matrix[:3, 3], np.array([1, 2, 3]))
     npt.assert_almost_equal(np.diag(matrix)[:3], np.array([2, 3, 4]))
+
+    rng = np.random.default_rng(1473)
+    position = rng.uniform(-10, 10, 3)
+    rotation_quat = rng.normal(size=4)
+    rotation_quat /= np.linalg.norm(rotation_quat)
+    scale_factors = rng.uniform(0.5, 3, 3)
+    parent_quat = rng.normal(size=4)
+    parent_quat /= np.linalg.norm(parent_quat)
+    parent_matrix = linalg.mat_compose(
+        rng.uniform(-10, 10, 3), parent_quat, rng.uniform(0.5, 3, 3)
+    )
+
+    matrix = compose_transform_matrix(
+        position=position,
+        rotation_quat=rotation_quat,
+        scale_factors=scale_factors,
+        parent_matrix=parent_matrix,
+    )
+
+    expected = parent_matrix @ linalg.mat_compose(
+        position, rotation_quat, scale_factors
+    )
+    npt.assert_allclose(matrix, expected, rtol=1e-12, atol=1e-12)
 
 
 def test_compose_transform_matrix_with_parent_rotation():
