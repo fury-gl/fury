@@ -1,9 +1,61 @@
 import numpy as np
 import numpy.testing as npt
 import pytest
+from scipy.spatial.transform import Rotation
 
 import fury.motion.helpers as helpers
 import fury.testing as ft
+
+
+def test_compose_transform_matrix():
+    rng = np.random.default_rng(1473)
+    position = rng.uniform(-10, 10, 3)
+    quat = rng.normal(size=4)
+    scale = rng.uniform(0.5, 3, 3)
+
+    translation = np.eye(4)
+    translation[:3, 3] = position
+    rotation = np.eye(4)
+    rotation[:3, :3] = Rotation.from_quat(quat).as_matrix()
+    scaling = np.diag([*scale, 1])
+    parent = np.eye(4)
+    parent[:3, :3] = Rotation.from_quat(rng.normal(size=4)).as_matrix()
+    parent[:3, 3] = rng.uniform(-10, 10, 3)
+
+    matrix = helpers.compose_transform_matrix(
+        position=position, rotation_quat=quat, scale_factors=scale, parent_matrix=parent
+    )
+    expected = parent @ translation @ rotation @ scaling
+    npt.assert_allclose(matrix, expected, rtol=1e-12, atol=1e-12)
+
+
+def test_compose_transform_matrix_defaults():
+    npt.assert_array_equal(helpers.compose_transform_matrix(), np.eye(4))
+
+    parent = np.eye(4)
+    parent[:3, 3] = [1, 2, 3]
+    npt.assert_array_equal(
+        helpers.compose_transform_matrix(parent_matrix=parent), parent
+    )
+
+    matrix = helpers.compose_transform_matrix(scale_factors=[-2, 0, 3])
+    npt.assert_array_equal(matrix, np.diag([-2, 0, 3, 1]))
+
+
+@pytest.mark.parametrize("quat", [np.array([0.0, 0.0, 2.0, 2.0]), [[0, 0, 2, 2]]])
+def test_compose_transform_matrix_normalizes_quaternion(quat):
+    original = np.copy(quat)
+    matrix = helpers.compose_transform_matrix(rotation_quat=quat)
+    expected = np.eye(4)
+    expected[:3, :3] = Rotation.from_euler("z", 90, degrees=True).as_matrix()
+    npt.assert_allclose(matrix, expected, rtol=1e-12, atol=1e-12)
+    npt.assert_array_equal(quat, original)
+
+
+@pytest.mark.parametrize("quat", [np.zeros(4), [0, 0, 0, np.nan], [1, 2, 3]])
+def test_compose_transform_matrix_invalid_quaternion(quat):
+    with pytest.raises(ValueError):
+        helpers.compose_transform_matrix(rotation_quat=quat)
 
 
 def test_get_timestamps_from_keyframes():
