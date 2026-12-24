@@ -2,8 +2,45 @@ import numpy as np
 import numpy.testing as npt
 import pytest
 
+from fury.lib import linalg
 import fury.motion.helpers as helpers
 import fury.testing as ft
+
+
+def test_compose_transform_matrix():
+    npt.assert_array_equal(helpers.compose_transform_matrix(), np.eye(4))
+    matrix = helpers.compose_transform_matrix(
+        position=[1, 2, 3], scale_factors=[2, 3, 4]
+    )
+    npt.assert_array_equal(matrix[:3, 3], [1, 2, 3])
+    npt.assert_array_equal(np.diag(matrix)[:3], [2, 3, 4])
+
+    parent = helpers.compose_transform_matrix(rotation_quat=np.array([[0, 0, 1, 1]]))
+    matrix = helpers.compose_transform_matrix(position=[1, 0, 0], parent_matrix=parent)
+    npt.assert_allclose(matrix[:3, 3], [0, 1, 0], rtol=1e-12, atol=1e-12)
+
+    rng = np.random.default_rng(1473)
+    position = rng.uniform(-10, 10, 3)
+    rotation_quat = rng.normal(size=4)
+    rotation_quat /= np.linalg.norm(rotation_quat)
+    scale_factors = rng.uniform(0.5, 3, 3)
+    parent_quat = rng.normal(size=4)
+    parent_quat /= np.linalg.norm(parent_quat)
+    parent_matrix = linalg.mat_compose(
+        rng.uniform(-10, 10, 3), parent_quat, rng.uniform(0.5, 3, 3)
+    )
+
+    expected = parent_matrix @ linalg.mat_compose(
+        position, rotation_quat, scale_factors
+    )
+    for quat in (rotation_quat, 2 * rotation_quat):
+        matrix = helpers.compose_transform_matrix(
+            position=position,
+            rotation_quat=quat,
+            scale_factors=scale_factors,
+            parent_matrix=parent_matrix,
+        )
+        npt.assert_allclose(matrix, expected, rtol=1e-12, atol=1e-12)
 
 
 def test_get_timestamps_from_keyframes():

@@ -6,7 +6,6 @@ from scipy.spatial import transform
 from fury.actor import box
 from fury.lib import PerspectiveCamera
 from fury.motion import Animation, CameraAnimation
-from fury.motion.helpers import compose_transform_matrix
 from fury.motion.interpolator import (
     cubic_bezier_interpolator,
     cubic_spline_interpolator,
@@ -119,28 +118,6 @@ def test_animation_interpolators():
     anim.set_color_interpolator(linear_interpolator)
 
 
-def test_compose_transform_matrix():
-    matrix = compose_transform_matrix(
-        position=np.array([1, 2, 3]),
-        rotation_quat=None,
-        scale_factors=np.array([2, 3, 4]),
-    )
-
-    npt.assert_almost_equal(matrix[:3, 3], np.array([1, 2, 3]))
-    npt.assert_almost_equal(np.diag(matrix)[:3], np.array([2, 3, 4]))
-
-
-def test_compose_transform_matrix_with_parent_rotation():
-    parent = compose_transform_matrix(
-        rotation_quat=transform.Rotation.from_euler("z", 90, degrees=True).as_quat()
-    )
-    matrix = compose_transform_matrix(
-        position=np.array([1, 0, 0]), parent_matrix=parent
-    )
-
-    npt.assert_almost_equal(matrix[:3, 3], np.array([0, 1, 0]), decimal=6)
-
-
 def test_animation_update_applies_pygfx_actor_state(sample_actor):
     anim = Animation(actors=sample_actor)
 
@@ -226,6 +203,114 @@ def test_animation_callbacks():
     anim.update_animation(time=2)
 
     assert callback_values == [0, 1, 2]
+
+
+@pytest.mark.parametrize("with_callbacks", [False, True])
+def test_shared_transform_buffer(sample_actor, with_callbacks):
+    anim = Animation(actors=sample_actor)
+    position_times = []
+    scale_times = []
+    positions = []
+    scales = []
+    buffer = np.empty(3)
+
+    def position(t):
+        position_times.append(t)
+        buffer[:] = [t, 0, 0]
+        return buffer
+
+    def scale(t):
+        scale_times.append(t)
+        buffer[:] = [2, 3, 4]
+        return buffer
+
+    anim.set_position_interpolator(position, is_evaluator=True)
+    anim.set_scale_interpolator(scale, is_evaluator=True)
+    if with_callbacks:
+        anim.add_update_callback(positions.append, prop="position")
+        anim.add_update_callback(scales.append, prop="scale")
+
+    for t in (1, 2):
+        anim.update_animation(time=t)
+        matrix = sample_actor.local.matrix
+        npt.assert_array_equal(matrix[:3, 3], [t, 0, 0])
+        npt.assert_array_equal(np.diag(matrix)[:3], [2, 3, 4])
+
+    assert position_times == scale_times == [1, 2]
+    if with_callbacks:
+        npt.assert_array_equal(positions, [[1, 0, 0], [2, 0, 0]])
+        npt.assert_array_equal(scales, [[2, 3, 4], [2, 3, 4]])
+
+
+def test_opacity_callback_preserves_nested_value(sample_actor):
+    anim = Animation(actors=sample_actor)
+    buffer = [[]]
+    received = []
+
+    def opacity(t):
+        buffer[0][:] = [0.25]
+        return buffer
+
+    def color(t):
+        buffer[0][:] = [0.75, 0, 0]
+        return buffer
+
+    anim.set_opacity_interpolator(opacity, is_evaluator=True)
+    anim.set_color_interpolator(color, is_evaluator=True)
+    anim.add_update_callback(received.append, prop="opacity")
+    anim.update_animation(time=1)
+
+    assert sample_actor.material.opacity == 0.25
+    assert received == [[[0.25]]]
+
+
+@pytest.mark.parametrize(
+    "value", [[0, 0, 90], [[0, 0, 90]], [0, 0, 1, 1], [[0, 0, 1, 1]]]
+)
+def test_rotation_callback_receives_raw_value(sample_actor, value):
+    anim = Animation(actors=sample_actor)
+    times = []
+    received = []
+
+    def rotation(t):
+        times.append(t)
+        return np.array(value)
+
+    anim.set_rotation_interpolator(rotation, is_evaluator=True)
+    anim.add_update_callback(received.append, prop="rotation")
+    anim.update_animation(time=1)
+
+    assert times == [1]
+    npt.assert_array_equal(received, [value])
+    npt.assert_allclose(sample_actor.local.matrix[:3, 0], [0, 1, 0], atol=1e-12)
+    assert anim.get_rotation(1, as_quat=True).shape == (4,)
+    npt.assert_allclose(np.ravel(anim.get_rotation(1)), [0, 0, 90], atol=1e-12)
+
+
+def test_callback_only_attribute():
+    anim = Animation()
+    received = []
+    anim.set_interpolator("temperature", lambda t: 20 + t, is_evaluator=True)
+    anim.add_update_callback(received.append, prop="temperature")
+    anim.update_animation(time=1)
+
+    assert received == [21]
+
+
+def test_rotation_override_preserves_raw_callback_value(sample_actor):
+    class RotatingAnimation(Animation):
+        def get_rotation(self, t, *, as_quat=False):
+            assert as_quat
+            return transform.Rotation.from_euler("z", 90 * t, degrees=True).as_quat()
+
+    anim = RotatingAnimation(actors=sample_actor)
+    received = []
+    anim.set_rotation_interpolator(lambda t: np.array([0, 0, t]), is_evaluator=True)
+    anim.add_update_callback(received.append, prop="rotation")
+    anim.update_animation(time=1)
+
+    npt.assert_allclose(sample_actor.local.matrix[:3, 0], [0, 1, 0], atol=1e-12)
+    npt.assert_array_equal(received, [[0, 0, 1]])
 
 
 def test_camera_animation_position():

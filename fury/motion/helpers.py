@@ -1,9 +1,11 @@
 """Interpolation functions for keyframes."""
 
 from bisect import bisect_right
+from math import hypot, isfinite
 
 import numpy as np
-from scipy.spatial import transform
+
+from fury.lib import linalg
 
 
 def compose_transform_matrix(
@@ -17,7 +19,7 @@ def compose_transform_matrix(
     position : ndarray, shape (3,), optional
         Translation vector.
     rotation_quat : ndarray, shape (4,), optional
-        Rotation quaternion [x, y, z, w].
+        Rotation quaternion [x, y, z, w], normalized before composition.
     scale_factors : ndarray, shape (3,), optional
         Scale factors for x, y, z.
     parent_matrix : ndarray, shape (4, 4), optional
@@ -27,27 +29,32 @@ def compose_transform_matrix(
     -------
     ndarray, shape (4, 4)
         The composed transformation matrix.
+
+    Raises
+    ------
+    ValueError
+        If the supplied rotation is not a single quaternion with a finite,
+        nonzero norm.
     """
-    local = np.identity(4, dtype=np.float32)
+    if position is None:
+        position = (0, 0, 0)
+    if scale_factors is None:
+        scale_factors = (1, 1, 1)
+    if rotation_quat is None:
+        rotation_quat = (0, 0, 0, 1)
+    else:
+        rotation_quat = np.asarray(rotation_quat, dtype=float)
+        if rotation_quat.shape == (1, 4):
+            rotation_quat = rotation_quat[0]
+        if rotation_quat.shape != (4,):
+            raise ValueError("Expected a single quaternion with four components.")
+        norm = hypot(*rotation_quat)
+        if norm == 0 or not isfinite(norm):
+            raise ValueError("Quaternion norm must be finite and nonzero.")
+        if norm != 1:
+            rotation_quat = rotation_quat / norm
 
-    if scale_factors is not None:
-        scale_mat = np.identity(4, dtype=np.float32)
-        scale_mat[0, 0] = scale_factors[0]
-        scale_mat[1, 1] = scale_factors[1]
-        scale_mat[2, 2] = scale_factors[2]
-        local = local @ scale_mat
-
-    if rotation_quat is not None:
-        rot = transform.Rotation.from_quat(rotation_quat)
-        rot_mat = np.identity(4, dtype=np.float32)
-        rot_mat[:3, :3] = rot.as_matrix()
-        local = rot_mat @ local
-
-    if position is not None:
-        trans_mat = np.identity(4, dtype=np.float32)
-        trans_mat[:3, 3] = position
-        local = trans_mat @ local
-
+    local = linalg.mat_compose(position, rotation_quat, scale_factors)
     if parent_matrix is not None:
         return parent_matrix @ local
     return local

@@ -1,6 +1,7 @@
 """Animation module."""
 
 from collections import defaultdict
+from copy import deepcopy
 from time import perf_counter
 from warnings import warn
 
@@ -14,6 +15,29 @@ from fury.motion.interpolator import (
     slerp,
     step_interpolator,
 )
+
+
+def _as_quaternion(rotation):
+    """
+    Return an interpolated rotation as a quaternion.
+
+    Parameters
+    ----------
+    rotation : ndarray
+        Euler angles in degrees or an xyzw quaternion.
+
+    Returns
+    -------
+    ndarray
+        The rotation as an xyzw quaternion.
+    """
+    if len(rotation) == 1:
+        rotation = np.ravel(rotation)
+    if len(rotation) == 4:
+        return rotation
+    return transform.Rotation.from_euler(
+        "zxy", rotation[[2, 0, 1]], degrees=True
+    ).as_quat()
 
 
 class Animation:
@@ -854,17 +878,12 @@ class Animation:
             as_quat is True.
         """
         rot = self.get_value("rotation", t)
-        if len(rot) == 4:
-            if as_quat:
-                return rot
+        if as_quat:
+            return _as_quaternion(rot)
+        if np.shape(rot)[-1] == 4:
             r = transform.Rotation.from_quat(rot)
-            degrees = r.as_euler("zxy", degrees=True)[[1, 2, 0]]
-            return degrees
-        elif not as_quat:
-            return rot
-        return transform.Rotation.from_euler(
-            "zxy", rot[[2, 0, 1]], degrees=True
-        ).as_quat()
+            return r.as_euler("zxy", degrees=True)[..., [1, 2, 0]]
+        return rot
 
     def get_scale(self, t):
         """
@@ -1228,6 +1247,47 @@ class Animation:
 
         self._current_timestamp = time
 
+        values = {}
+
+        def sample(attrib, getter, default):
+            """
+            Save raw callback values only for getters that have not been overridden.
+
+            Parameters
+            ----------
+            attrib : str
+                Animated property.
+            getter, default : callable
+                Bound getter and its original implementation on Animation.
+
+            Returns
+            -------
+            ndarray or float
+                Value for the actor, with rotations expressed as quaternions.
+            """
+            reuse = (
+                self._data[attrib]["callbacks"]
+                and getattr(getter, "__func__", None) is default
+            )
+            if reuse:
+                value = self.get_value(attrib, time)
+            elif attrib == "rotation":
+                value = getter(time, as_quat=True)
+            else:
+                value = getter(time)
+
+            # A later interpolator may reuse the buffer before matrix composition.
+            if isinstance(value, np.ndarray):
+                value = value.copy()
+            elif reuse:
+                value = deepcopy(value)
+
+            if reuse:
+                values[attrib] = value
+                if attrib == "rotation":
+                    return _as_quaternion(value)
+            return value
+
         # actors properties
         if in_scene:
             position = None
@@ -1235,13 +1295,15 @@ class Animation:
             scale_factors = None
 
             if self.is_interpolatable("position"):
-                position = self.get_position(time)
+                position = sample("position", self.get_position, Animation.get_position)
 
             if self.is_interpolatable("rotation"):
-                rotation_quat = self.get_rotation(time, as_quat=True)
+                rotation_quat = sample(
+                    "rotation", self.get_rotation, Animation.get_rotation
+                )
 
             if self.is_interpolatable("scale"):
-                scale_factors = self.get_scale(time)
+                scale_factors = sample("scale", self.get_scale, Animation.get_scale)
 
             if (
                 position is not None
@@ -1260,7 +1322,7 @@ class Animation:
                     actor.local.matrix = transform_matrix
 
             if self.is_interpolatable("opacity"):
-                opacity = self.get_opacity(time)
+                opacity = sample("opacity", self.get_opacity, Animation.get_opacity)
                 opacity_arr = np.asarray(opacity).flatten()
                 if opacity_arr.size != 1:
                     warn(
@@ -1274,7 +1336,7 @@ class Animation:
                         actor.material.opacity = opacity_val
 
             if self.is_interpolatable("color"):
-                color = self.get_color(time)
+                color = sample("color", self.get_color, Animation.get_color)
                 color = np.asarray(color).flatten()[:3]
                 for actor in self.actors:
                     if hasattr(actor, "geometry") and hasattr(actor.geometry, "colors"):
@@ -1284,11 +1346,15 @@ class Animation:
                                 colors_data[:, :3] = color
                                 actor.geometry.colors.update_range()
 
-        for attrib in self._data:
-            callbacks = self._data.get(attrib, {}).get("callbacks", [])
-            if callbacks != [] and self.is_interpolatable(attrib):
-                value = self.get_value(attrib, time)
-                [cbk(value) for cbk in callbacks]
+        for attrib, data in self._data.items():
+            callbacks = data.get("callbacks")
+            if callbacks and self.is_interpolatable(attrib):
+                if attrib in values:
+                    value = values[attrib]
+                else:
+                    value = self.get_value(attrib, time)
+                for callback in callbacks:
+                    callback(value)
 
         # Executing general callbacks that's not related to any attribute
         [callback(time) for callback in self._general_callbacks]
