@@ -24,6 +24,17 @@ from fury.ui.helpers import (
 )
 
 
+def _ignore_wheel(event):
+    """
+    Ignore a wheel event, the default ``on_wheel`` callback of a UI element.
+
+    Parameters
+    ----------
+    event : WheelEvent
+        The PyGfx wheel event object.
+    """
+
+
 class UI(metaclass=abc.ABCMeta):
     """
     An umbrella class for all UI elements.
@@ -131,7 +142,7 @@ class UI(metaclass=abc.ABCMeta):
         self.on_dishover = lambda event: None
         self.on_focus = lambda event: None
         self.on_blur = lambda event: None
-        self.on_wheel = lambda event: None
+        self.on_wheel = _ignore_wheel
 
     def reset_interaction_state(self):
         """Cancel held mouse input and invalidate hover without changing focus."""
@@ -1334,6 +1345,9 @@ class TextBlock2D(UI):
         self.background.on_left_mouse_button_pressed = lambda event: (
             self.on_left_mouse_button_pressed(event)
         )
+        self.background.on_left_mouse_button_dragged = lambda event: (
+            self.on_left_mouse_button_dragged(event)
+        )
         self.background.on_key_press = lambda event: self.on_key_press(event)
         self.background.on_key_release = lambda event: self.on_key_release(event)
 
@@ -1763,34 +1777,41 @@ class TextBlock2D(UI):
     def update_alignment(self):
         """Update the text actor alignment within the bounding box."""
         updated_text_position = [0, 0]
-        text_actor_size = self.get_text_actor_size()
 
         if self.justification.lower() == "left":
             self.actor.text_align = "left"
-            updated_text_position[0] = self.boundingbox[0] + text_actor_size[0] // 2
+            horiz_anchor = "left"
+            updated_text_position[0] = self.boundingbox[0]
         elif self.justification.lower() == "center":
             self.actor.text_align = "center"
+            horiz_anchor = "center"
             updated_text_position[0] = (
                 self.boundingbox[0] + (self.boundingbox[2] - self.boundingbox[0]) // 2
             )
         elif self.justification.lower() == "right":
             self.actor.text_align = "right"
-            updated_text_position[0] = self.boundingbox[2] - text_actor_size[0] // 2
+            horiz_anchor = "right"
+            updated_text_position[0] = self.boundingbox[2]
         else:
             msg = "Text can only be justified left, center and right."
             raise ValueError(msg)
 
         if self.vertical_justification.lower() == "top":
-            updated_text_position[1] = self.boundingbox[1] + text_actor_size[1] // 2
+            vert_anchor = "top"
+            updated_text_position[1] = self.boundingbox[1]
         elif self.vertical_justification.lower() == "middle":
+            vert_anchor = "middle"
             updated_text_position[1] = (
                 self.boundingbox[1] + (self.boundingbox[3] - self.boundingbox[1]) // 2
             )
         elif self.vertical_justification.lower() == "bottom":
-            updated_text_position[1] = self.boundingbox[3] - text_actor_size[1] // 2
+            vert_anchor = "bottom"
+            updated_text_position[1] = self.boundingbox[3]
         else:
             msg = "Vertical justification must be: top, middle or bottom."
             raise ValueError(msg)
+
+        self.actor.anchor = f"{vert_anchor}-{horiz_anchor}"
 
         self.set_actor_position(
             self.actor, updated_text_position, self.z_order, sub_order=1
@@ -2127,8 +2148,6 @@ class Button2D(UI):
         if self.child:
             if not isinstance(self.child, UI):
                 return [self.child]
-            else:
-                self._children.append(self.child)
         return []
 
 
