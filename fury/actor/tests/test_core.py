@@ -186,6 +186,10 @@ def test_line():
     actor.line(line, colors=colors, material="basic")
     actor.line(line, colors=line, material="basic")
 
+    line = np.array([[-3, 1, 0], [3, 1, 0]])
+    line_actor = actor.line(line)
+    np.testing.assert_allclose(line_actor.get_world_bounding_box(), line)
+
 
 def test_arrow():
     centers = np.array([[0, 0, 0]])
