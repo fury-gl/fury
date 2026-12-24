@@ -1465,6 +1465,20 @@ def test_show_manager_update_animation_updates_and_renders(timeline):
     assert len(updates) == 2
 
 
+def test_show_manager_cancelled_callback_stays_cancelled_when_name_is_reused():
+    show_m = ShowManager(window_type="offscreen")
+    calls = []
+    show_m.register_callback(calls.append, 1.0, True, "tick", "old")
+    pending = show_m.callbacks["tick"]
+    show_m.cancel_callback("tick")
+    show_m.register_callback(calls.append, 1.0, True, "tick", "new")
+
+    # Fire the timer that was still pending when the name was cancelled.
+    show_m._on_repeat_callback("tick", pending)
+
+    assert calls == []
+
+
 def test_show_manager_setup_camera_animations_recurses():
     camera = object()
     parent = Animation()
