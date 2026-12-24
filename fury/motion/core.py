@@ -17,6 +17,27 @@ from fury.motion.interpolator import (
 )
 
 
+def _as_quaternion(rotation):
+    """
+    Return an interpolated rotation as a quaternion.
+
+    Parameters
+    ----------
+    rotation : ndarray
+        Euler angles in degrees or an xyzw quaternion.
+
+    Returns
+    -------
+    ndarray
+        The rotation as an xyzw quaternion.
+    """
+    if len(rotation) == 4:
+        return rotation
+    return transform.Rotation.from_euler(
+        "zxy", rotation[[2, 0, 1]], degrees=True
+    ).as_quat()
+
+
 class Animation:
     """
     Create and manage keyframe animations for Fury actors.
@@ -63,7 +84,6 @@ class Animation:
         self._motion_path_actor = None
         # self._transform = Transform()
         self._general_callbacks = []
-        self._callback_values = None
         self._record_callback = None
         self._record_callback_inherited = False
         # Adding actors to the animation
@@ -387,15 +407,16 @@ class Animation:
         else:
             self.set_keyframe("in_scene", timestamp, False)
 
-    def _handle_scene_event(self, should_be_in_scene):
+    def _handle_scene_event(self, timestamp):
         """
-        Add or remove actors when scene membership changes.
+        Handle adding/removing actors from scene at a specific timestamp.
 
         Parameters
         ----------
-        should_be_in_scene : bool
-            Whether the animation should be in the scene.
+        timestamp : float
+            The timestamp to handle the scene event at.
         """
+        should_be_in_scene = self.is_inside_scene_at(timestamp)
         if self._scene is not None:
             if should_be_in_scene and not self._added_to_scene:
                 self._scene.add(*self._actors)
@@ -597,11 +618,9 @@ class Animation:
         ndarray or float or bool
             The interpolated value of the attribute at the given timestamp.
         """
-        data = self._data.get(attrib, {})
-        value = data.get("interpolator", {}).get("func")(timestamp)
-        if self._callback_values is not None and data.get("callbacks"):
-            # A getter or a later interpolator may mutate the returned buffer.
-            self._callback_values[attrib, timestamp] = deepcopy(value)
+        value = (
+            self._data.get(attrib, {}).get("interpolator", {}).get("func")(timestamp)
+        )
         return value
 
     def get_current_value(self, attrib):
@@ -857,17 +876,12 @@ class Animation:
             as_quat is True.
         """
         rot = self.get_value("rotation", t)
+        if as_quat:
+            return _as_quaternion(rot)
         if len(rot) == 4:
-            if as_quat:
-                return rot
             r = transform.Rotation.from_quat(rot)
-            degrees = r.as_euler("zxy", degrees=True)[[1, 2, 0]]
-            return degrees
-        elif not as_quat:
-            return rot
-        return transform.Rotation.from_euler(
-            "zxy", rot[[2, 0, 1]], degrees=True
-        ).as_quat()
+            return r.as_euler("zxy", degrees=True)[[1, 2, 0]]
+        return rot
 
     def get_scale(self, t):
         """
@@ -1200,22 +1214,25 @@ class Animation:
         attrib = self._get_attribute_data(prop)
         attrib.get("callbacks", []).append(callback)
 
-    def _update_actors(self, time):
+    def update_animation(self, *, time=None):
         """
-        Update scene membership and actor properties.
+        Update the animation.
+
+        Update the animation at a certain time. This will make sure all
+        attributes are calculated and set to the actors at that given time.
 
         Parameters
         ----------
-        time : float
-            Requested playback time.
-
-        Returns
-        -------
-        float
-            Playback time after wrapping or clamping.
+        time : float or int, optional
+            The time to update animation at. If None, the animation will play
+            without adding it to a Timeline.
         """
+        if time is None:
+            time = perf_counter() - self._start_time
+
+        # handling in/out of scene events
         in_scene = self.is_inside_scene_at(time)
-        self._handle_scene_event(in_scene)
+        self._handle_scene_event(time)
 
         if self.duration:
             if self._loop and time > self.duration:
@@ -1228,6 +1245,38 @@ class Animation:
 
         self._current_timestamp = time
 
+        values = {}
+
+        def sample(attrib, getter, default):
+            """
+            Save raw callback values only for getters that have not been overridden.
+
+            Parameters
+            ----------
+            attrib : str
+                Animated property.
+            getter, default : callable
+                Bound getter and its original implementation on Animation.
+
+            Returns
+            -------
+            ndarray or float
+                Value for the actor, with rotations expressed as quaternions.
+            """
+            if (
+                self._data[attrib]["callbacks"]
+                and getattr(getter, "__func__", None) is default
+            ):
+                value = self.get_value(attrib, time)
+                # A later interpolator may reuse the same buffer.
+                values[attrib] = (
+                    value.copy() if isinstance(value, np.ndarray) else deepcopy(value)
+                )
+                return _as_quaternion(value) if attrib == "rotation" else value
+            if attrib == "rotation":
+                return getter(time, as_quat=True)
+            return getter(time)
+
         # actors properties
         if in_scene:
             position = None
@@ -1235,13 +1284,15 @@ class Animation:
             scale_factors = None
 
             if self.is_interpolatable("position"):
-                position = self.get_position(time)
+                position = sample("position", self.get_position, Animation.get_position)
 
             if self.is_interpolatable("rotation"):
-                rotation_quat = self.get_rotation(time, as_quat=True)
+                rotation_quat = sample(
+                    "rotation", self.get_rotation, Animation.get_rotation
+                )
 
             if self.is_interpolatable("scale"):
-                scale_factors = self.get_scale(time)
+                scale_factors = sample("scale", self.get_scale, Animation.get_scale)
 
             if (
                 position is not None
@@ -1260,7 +1311,7 @@ class Animation:
                     actor.local.matrix = transform_matrix
 
             if self.is_interpolatable("opacity"):
-                opacity = self.get_opacity(time)
+                opacity = sample("opacity", self.get_opacity, Animation.get_opacity)
                 opacity_arr = np.asarray(opacity).flatten()
                 if opacity_arr.size != 1:
                     warn(
@@ -1274,7 +1325,7 @@ class Animation:
                         actor.material.opacity = opacity_val
 
             if self.is_interpolatable("color"):
-                color = self.get_color(time)
+                color = sample("color", self.get_color, Animation.get_color)
                 color = np.asarray(color).flatten()[:3]
                 for actor in self.actors:
                     if hasattr(actor, "geometry") and hasattr(actor.geometry, "colors"):
@@ -1284,38 +1335,11 @@ class Animation:
                                 colors_data[:, :3] = color
                                 actor.geometry.colors.update_range()
 
-        return time
-
-    def update_animation(self, *, time=None):
-        """
-        Update the animation.
-
-        Update the animation at a certain time. This will make sure all
-        attributes are calculated and set to the actors at that given time.
-
-        Parameters
-        ----------
-        time : float or int, optional
-            The time to update animation at. If None, the animation will play
-            without adding it to a Timeline.
-        """
-        if time is None:
-            time = perf_counter() - self._start_time
-
-        # Capture raw samples only while getters update the actors.
-        values = {}
-        previous = self._callback_values
-        self._callback_values = values
-        try:
-            time = self._update_actors(time)
-        finally:
-            self._callback_values = previous
-
         for attrib, data in self._data.items():
             callbacks = data.get("callbacks")
             if callbacks and self.is_interpolatable(attrib):
-                if (attrib, time) in values:
-                    value = values[attrib, time]
+                if attrib in values:
+                    value = values[attrib]
                 else:
                     value = self.get_value(attrib, time)
                 for callback in callbacks:
