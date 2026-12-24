@@ -245,6 +245,74 @@ class Animation:
             }
         return data.get(attrib, {}).get("keyframes", {})
 
+    def _store_keyframe(self, attrib, timestamp, value, kwargs):
+        """
+        Store one keyframe and report whether the maximum timestamp grew.
+
+        Parameters
+        ----------
+        attrib : str
+            The animation attribute.
+        timestamp : float
+            Timestamp of the keyframe.
+        value : ndarray or float or bool
+            Value of the keyframe.
+        kwargs : dict
+            Additional keyframe parameters.
+
+        Returns
+        -------
+        attrib_data : dict
+            The attribute data for the keyframe.
+        max_grew : bool
+            Whether the maximum timestamp increased.
+        """
+        attrib_data = self._get_attribute_data(attrib)
+        keyframes = attrib_data.get("keyframes")
+        keyframes[timestamp] = {
+            "value": np.array(value).astype(float),
+            **{
+                par: np.array(val).astype(float)
+                for par, val in kwargs.items()
+                if val is not None
+            },
+        }
+        if timestamp > self._max_timestamp:
+            self._max_timestamp = timestamp
+            return attrib_data, True
+        return attrib_data, False
+
+    def _finalize_keyframes(self, attrib, attrib_data, update_interpolator, max_grew):
+        """
+        Finalize stored keyframes using the existing update sequence.
+
+        Parameters
+        ----------
+        attrib : str
+            The animation attribute.
+        attrib_data : dict
+            The attribute data containing the keyframes and interpolator.
+        update_interpolator : bool
+            Whether to rebuild the interpolator.
+        max_grew : bool
+            Whether the maximum timestamp increased.
+        """
+        if update_interpolator:
+            interp = attrib_data.get("interpolator")
+            interp_base = interp.get(
+                "base", linear_interpolator if attrib != "rotation" else slerp
+            )
+            args = interp.get("args", {})
+            self.set_interpolator(attrib, interp_base, **args)
+
+        if max_grew:
+            if self._timeline is not None:
+                self._timeline.update_duration()
+            else:
+                self.update_duration()
+        self.update_animation(time=0)
+        self.update_motion_path()
+
     def set_keyframe(
         self, attrib, timestamp, value, *, update_interpolator=True, **kwargs
     ):
@@ -268,34 +336,8 @@ class Animation:
             - `in_tangent` and `out_tangent` for cubic spline interpolation,
               ndarray, shape (1, M).
         """
-        attrib_data = self._get_attribute_data(attrib)
-        keyframes = attrib_data.get("keyframes")
-
-        keyframes[timestamp] = {
-            "value": np.array(value).astype(float),
-            **{
-                par: np.array(val).astype(float)
-                for par, val in kwargs.items()
-                if val is not None
-            },
-        }
-
-        if update_interpolator:
-            interp = attrib_data.get("interpolator")
-            interp_base = interp.get(
-                "base", linear_interpolator if attrib != "rotation" else slerp
-            )
-            args = interp.get("args", {})
-            self.set_interpolator(attrib, interp_base, **args)
-
-        if timestamp > self._max_timestamp:
-            self._max_timestamp = timestamp
-            if self._timeline is not None:
-                self._timeline.update_duration()
-            else:
-                self.update_duration()
-        self.update_animation(time=0)
-        self.update_motion_path()
+        attrib_data, max_grew = self._store_keyframe(attrib, timestamp, value, kwargs)
+        self._finalize_keyframes(attrib, attrib_data, update_interpolator, max_grew)
 
     def set_keyframes(self, attrib, keyframes):
         """
@@ -318,11 +360,20 @@ class Animation:
         >>> pos_keyframes = {1: np.array([1, 2, 3]), 3: np.array([5, 5, 5])}
         >>> Animation.set_keyframes('position', pos_keyframes) # doctest: +SKIP
         """
+        if not keyframes:
+            return
+
+        attrib_data = self._get_attribute_data(attrib)
+        max_grew = False
         for t, keyframe in keyframes.items():
             if isinstance(keyframe, dict):
-                self.set_keyframe(attrib, t, **keyframe)
+                value = keyframe["value"]
+                kwargs = {key: val for key, val in keyframe.items() if key != "value"}
+                _, grew = self._store_keyframe(attrib, t, value, kwargs)
             else:
-                self.set_keyframe(attrib, t, keyframe)
+                _, grew = self._store_keyframe(attrib, t, keyframe, {})
+            max_grew = max_grew or grew
+        self._finalize_keyframes(attrib, attrib_data, True, max_grew)
 
     def is_inside_scene_at(self, timestamp):
         """

@@ -85,6 +85,45 @@ def test_animation_keyframes():
     anim.set_color(7, np.array([0.2, 0.2, 0.5]))
 
 
+def test_animation_set_keyframes_batches_finalization():
+    bulk = Animation()
+    repeated = Animation()
+    bulk_updates = []
+    repeated_updates = []
+    bulk.add_update_callback(bulk_updates.append)
+    repeated.add_update_callback(repeated_updates.append)
+    keys = {3: [3, 0, 0], 0: [0, 0, 0], 2: [2, 0, 0]}
+
+    bulk.set_keyframes("position", keys)
+    for timestamp, value in keys.items():
+        repeated.set_keyframe("position", timestamp, value)
+
+    for timestamp in (0, 1, 2, 3):
+        npt.assert_almost_equal(
+            bulk.get_position(timestamp), repeated.get_position(timestamp)
+        )
+    assert bulk._max_timestamp == bulk.duration == 3
+    assert len(bulk_updates) == 1
+    assert len(repeated_updates) == len(keys)
+
+    bulk.set_keyframe("position", 3, [30, 0, 0])
+    npt.assert_almost_equal(bulk.get_position(3), [30, 0, 0])
+    assert bulk._max_timestamp == bulk.duration == 3
+
+
+def test_animation_set_keyframes_empty_is_noop():
+    anim = Animation()
+    updates = []
+    anim.add_update_callback(updates.append)
+
+    anim.set_keyframes("position", {})
+
+    assert anim.get_keyframes(attrib="position") == {}
+    assert anim._max_timestamp == anim.duration == 0
+    assert anim.current_timestamp == 0
+    assert updates == []
+
+
 def test_animation_interpolators():
     anim = Animation()
 
