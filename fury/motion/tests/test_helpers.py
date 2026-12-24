@@ -8,6 +8,17 @@ import fury.testing as ft
 
 
 def test_compose_transform_matrix():
+    npt.assert_array_equal(helpers.compose_transform_matrix(), np.eye(4))
+    matrix = helpers.compose_transform_matrix(
+        position=[1, 2, 3], scale_factors=[2, 3, 4]
+    )
+    npt.assert_array_equal(matrix[:3, 3], [1, 2, 3])
+    npt.assert_array_equal(np.diag(matrix)[:3], [2, 3, 4])
+
+    parent = helpers.compose_transform_matrix(rotation_quat=np.array([[0, 0, 1, 1]]))
+    matrix = helpers.compose_transform_matrix(position=[1, 0, 0], parent_matrix=parent)
+    npt.assert_allclose(matrix[:3, 3], [0, 1, 0], rtol=1e-12, atol=1e-12)
+
     rng = np.random.default_rng(1473)
     position = rng.uniform(-10, 10, 3)
     rotation_quat = rng.normal(size=4)

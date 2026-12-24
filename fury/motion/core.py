@@ -31,6 +31,8 @@ def _as_quaternion(rotation):
     ndarray
         The rotation as an xyzw quaternion.
     """
+    if len(rotation) == 1:
+        rotation = np.ravel(rotation)
     if len(rotation) == 4:
         return rotation
     return transform.Rotation.from_euler(
@@ -878,9 +880,9 @@ class Animation:
         rot = self.get_value("rotation", t)
         if as_quat:
             return _as_quaternion(rot)
-        if len(rot) == 4:
+        if np.shape(rot)[-1] == 4:
             r = transform.Rotation.from_quat(rot)
-            return r.as_euler("zxy", degrees=True)[[1, 2, 0]]
+            return r.as_euler("zxy", degrees=True)[..., [1, 2, 0]]
         return rot
 
     def get_scale(self, t):
@@ -1263,19 +1265,28 @@ class Animation:
             ndarray or float
                 Value for the actor, with rotations expressed as quaternions.
             """
-            if (
+            reuse = (
                 self._data[attrib]["callbacks"]
                 and getattr(getter, "__func__", None) is default
-            ):
+            )
+            if reuse:
                 value = self.get_value(attrib, time)
-                # A later interpolator may reuse the same buffer.
-                values[attrib] = (
-                    value.copy() if isinstance(value, np.ndarray) else deepcopy(value)
-                )
-                return _as_quaternion(value) if attrib == "rotation" else value
-            if attrib == "rotation":
-                return getter(time, as_quat=True)
-            return getter(time)
+            elif attrib == "rotation":
+                value = getter(time, as_quat=True)
+            else:
+                value = getter(time)
+
+            # A later interpolator may reuse the buffer before matrix composition.
+            if isinstance(value, np.ndarray):
+                value = value.copy()
+            elif reuse:
+                value = deepcopy(value)
+
+            if reuse:
+                values[attrib] = value
+                if attrib == "rotation":
+                    return _as_quaternion(value)
+            return value
 
         # actors properties
         if in_scene:
