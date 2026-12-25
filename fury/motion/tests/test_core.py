@@ -124,6 +124,25 @@ def test_animation_set_keyframes_empty_is_noop():
     assert updates == []
 
 
+def test_animation_set_keyframes_dict_metadata_matches_individual_keys():
+    keys = {
+        0: {"value": [0, 0, 0], "out_cp": [0, 3, 0]},
+        2: {"value": [2, 0, 0], "in_cp": [2, 3, 0]},
+    }
+    bulk = Animation()
+    individual = Animation()
+    bulk.set_position_interpolator(cubic_bezier_interpolator)
+    individual.set_position_interpolator(cubic_bezier_interpolator)
+
+    bulk.set_keyframes("position", keys)
+    for timestamp, keyframe in keys.items():
+        individual.set_keyframe("position", timestamp, **keyframe)
+
+    npt.assert_almost_equal(bulk.get_position(1), individual.get_position(1))
+    npt.assert_almost_equal(bulk.get_position(1), [1, 2.25, 0])
+    assert keys[0]["out_cp"] == [0, 3, 0]
+
+
 def test_animation_interpolators():
     anim = Animation()
 

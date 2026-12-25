@@ -365,14 +365,23 @@ class Animation:
 
         attrib_data = self._get_attribute_data(attrib)
         max_grew = False
-        for t, keyframe in keyframes.items():
-            if isinstance(keyframe, dict):
-                value = keyframe["value"]
-                kwargs = {key: val for key, val in keyframe.items() if key != "value"}
-                _, grew = self._store_keyframe(attrib, t, value, kwargs)
-            else:
-                _, grew = self._store_keyframe(attrib, t, keyframe, {})
-            max_grew = max_grew or grew
+        stored_any = False
+        try:
+            for t, keyframe in keyframes.items():
+                if isinstance(keyframe, dict):
+                    value = keyframe["value"]
+                    kwargs = {
+                        key: val for key, val in keyframe.items() if key != "value"
+                    }
+                    _, grew = self._store_keyframe(attrib, t, value, kwargs)
+                else:
+                    _, grew = self._store_keyframe(attrib, t, keyframe, {})
+                max_grew = max_grew or grew
+                stored_any = True
+        except Exception:
+            if stored_any:
+                self._finalize_keyframes(attrib, attrib_data, True, max_grew)
+            raise
         self._finalize_keyframes(attrib, attrib_data, True, max_grew)
 
     def is_inside_scene_at(self, timestamp):
