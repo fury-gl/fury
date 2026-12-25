@@ -1165,8 +1165,8 @@ def create_axes_helper(
         np.array([1.0, 0.0, 0.0], dtype=np.float32),
         np.array([0.0, -1.0, 0.0], dtype=np.float32),
         np.array([0.0, 1.0, 0.0], dtype=np.float32),
-        np.array([0.0, 0.0, -1.0], dtype=np.float32),
         np.array([0.0, 0.0, 1.0], dtype=np.float32),
+        np.array([0.0, 0.0, -1.0], dtype=np.float32),
     ]
 
     center_disk = disk(
