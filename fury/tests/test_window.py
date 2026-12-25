@@ -444,7 +444,7 @@ def test_show_axes_gizmo_anatomical_view_ups(label, forward, up):
         actor.sphere(np.array([[2.0, 5.0, -3.0]]), colors=np.array([[1, 0, 0]]))
     )
     gizmo = show_m.show_axes_gizmo(
-        labels=["L", "R", "P", "A", "S", "I"],
+        labels=["L", "R", "P", "A", "I", "S"],
         view_ups=[(0, 0, 1)] * 4 + [(0, 1, 0)] * 2,
         flip_on_repeat=False,
     )
