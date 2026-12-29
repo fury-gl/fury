@@ -25,9 +25,10 @@ GitHub stats for 2026/12/16 - 2026/12/29 (tag: v2.2.0)
 
 These lists are automatically generated, and may be incomplete or contain duplicates.
 
-The following 1 authors contributed 1 commits.
+The following 2 authors contributed 2 commits.
 
 * Krishna
+* Maharshi Gor
 
 
 We closed a total of 2 issues, 1 pull requests and 1 regular issues;
