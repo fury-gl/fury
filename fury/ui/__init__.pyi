@@ -30,6 +30,8 @@ __all__ = [
     "PlaybackPanel",
     "Card2D",
     "SpinBox",
+    "TreeNode2D",
+    "Tree2D",
     "ColorPicker",
     "UI",
     #     "cal_bounding_box_2d",
@@ -72,6 +74,8 @@ from .elements import (
     TextBox2D,
     TextButton2D,
     TexturedButton2D,
+    Tree2D,
+    TreeNode2D,
 )
 
 # from .elements import (
