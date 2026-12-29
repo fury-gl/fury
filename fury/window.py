@@ -1338,33 +1338,29 @@ class ShowManager:
         reposition_ui(self.screens)
         self.render()
 
-    def _on_repeat_callback(self, func, time, name, *args):
+    def _on_repeat_callback(self, name, registration):
         """
-        Internal method to handle the timing and execution of callbacks.
+        Schedule the next run of a repeating callback, then run it.
 
         Parameters
         ----------
-        func : callable
-            The function to be called.
-        time : float
-            The time interval in seconds after which the function is called.
         name : str
-            A unique name for the callback.
-        *args : tuple
-            Additional arguments to pass to the function.
+            Name the callback was registered under.
+        registration : tuple
+            Entry that started this timer; it stops once `name` maps elsewhere.
         """
-        args = (func, time, name, *args)
-
-        if name not in self._callbacks:
+        if self._callbacks.get(name) is not registration:
             return
+
+        func, time, _, args = registration
 
         UIContext.activate(self._ui_state)
 
         if self._is_qt:
-            qcall_later(time, self._on_repeat_callback, *args)
+            qcall_later(time, self._on_repeat_callback, name, registration)
         else:
-            call_later(time, self._on_repeat_callback, *args)
-        func(*args[3:])
+            call_later(time, self._on_repeat_callback, name, registration)
+        func(*args)
 
     def _run_callback(self, func, *args):
         """
@@ -1406,13 +1402,13 @@ class ShowManager:
                 )
                 return
 
-            self._callbacks[name] = (func, time, repeat, args)
+            registration = (func, time, repeat, args)
+            self._callbacks[name] = registration
 
-            args = (func, time, name, *args)
             if self._is_qt:
-                qcall_later(time, self._on_repeat_callback, *args)
+                qcall_later(time, self._on_repeat_callback, name, registration)
             else:
-                call_later(time, self._on_repeat_callback, *args)
+                call_later(time, self._on_repeat_callback, name, registration)
         else:
             if self._is_qt:
                 qcall_later(time, self._run_callback, func, *args)
