@@ -1845,7 +1845,6 @@ class ShowManager:
                 The disk or label click event containing the target actor with the
                 _axes_direction attribute set.
             """
-            nonlocal camera_rotation, object_rotation
             axis_direction = np.asarray(event.target._axes_direction, dtype=np.float32)
             event.stop_propagation()
             view_from = axis_direction
@@ -1866,8 +1865,6 @@ class ShowManager:
                 view_up=view_up,
                 flip_on_repeat=False,
             )
-            camera_rotation = np.asarray([0, 0, 0, 1], dtype=np.float32).copy()
-            object_rotation = np.asarray([0, 0, 0, 1], dtype=np.float32).copy()
             _axes_helper_render_callback()
             self._axes_helper_click_callback(axis_direction)
 
@@ -1896,24 +1893,13 @@ class ShowManager:
         self.screens[screen].scene.ui_scene.add(self._axes_helper_anchor)
 
         camera = self.screens[screen].camera
-        camera_rotation = camera.world.rotation
-        object_rotation = self._axes_helper.local.rotation
+        helper = self._axes_helper
 
         def _axes_helper_render_callback():
             """Update the axes helper according to camera rotation."""
-            nonlocal camera_rotation, object_rotation
-
-            r_delta = linalg.quat_mul(
-                linalg.quat_inv(camera.world.rotation), camera_rotation
-            )
-            camera_rotation = camera.world.rotation
-
-            self._axes_helper.local.rotation = linalg.quat_mul(
-                linalg.quat_inv(r_delta), object_rotation
-            )
-            object_rotation = self._axes_helper.local.rotation
-            inv_rotation = linalg.quat_inv(self._axes_helper.local.rotation)
-
+            x, y, z, w = camera.world.rotation
+            helper.local.rotation = (x, y, -z, w)
+            inv_rotation = linalg.quat_inv(helper.local.rotation)
             center_disk.local.rotation = inv_rotation
             for disk_actor, label_actor in zip(
                 axes_helper_disks, axes_helper_labels, strict=False
@@ -1948,7 +1934,7 @@ class ShowManager:
             _axes_helper_render_callback,
             time=0.016,
             repeat=True,
-            name="axes_helper_rotation",
+            name=f"axes_helper_rotation_{id(helper)}",
         )
 
         self._axes_helper_anchor.endpoints = dict(
