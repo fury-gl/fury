@@ -2,8 +2,10 @@ import logging
 import os
 from unittest.mock import patch
 
+from PIL import Image
 import glfw
 import numpy as np
+import numpy.testing as npt
 import pytest
 
 from fury import actor, window
@@ -889,6 +891,31 @@ def test_show_manager_snapshot(tmpdir, sample_actor):
     report = analyze_snapshot(str(fname), colors=[(255, 0, 0)])
     assert report.colors_found == [True]
     assert report.objects == 1
+
+
+@pytest.mark.parametrize(
+    "dpi, expected",
+    [
+        (300, (300, 300)),
+        (np.int64(300), (300, 300)),
+        (np.float32(300), (300, 300)),
+        ((300, 72), (300, 72)),
+    ],
+)
+def test_snapshot_dpi(tmp_path, sample_actor, dpi, expected):
+    """The dpi is stored in the saved file and the pixels do not change."""
+    fname = tmp_path / "snapshot.png"
+
+    plain = window.snapshot(actors=[sample_actor], fname=fname, return_array=True)
+    with Image.open(fname) as img:
+        assert "dpi" not in img.info
+
+    arr = window.snapshot(
+        actors=[sample_actor], fname=fname, return_array=True, dpi=dpi
+    )
+    with Image.open(fname) as img:
+        npt.assert_allclose(img.info["dpi"], expected, atol=0.01)
+    npt.assert_array_equal(arr, plain)
 
 
 def test_show_manager_snapshot_multiple_screens(tmpdir, sample_actor):

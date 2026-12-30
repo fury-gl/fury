@@ -2359,7 +2359,7 @@ class ShowManager:
             return getattr(self._stats, "_fps", None)
         return None
 
-    def snapshot(self, *, fname=None):
+    def snapshot(self, *, fname=None, dpi=None):
         """
         Save a snapshot of the current rendered content to a file.
 
@@ -2371,24 +2371,31 @@ class ShowManager:
             The file path (including extension, e.g., 'image.png') where the
             snapshot will be saved. If None, the image is not written to disk
             and only the array is returned.
+        dpi : float or tuple of float, optional
+            Dots per inch stored in the saved image. Single values are applied
+            to both dimensions. It does not change the number of pixels.
 
         Returns
         -------
         ndarray
             A NumPy array representing the captured image data (RGBA).
         """
+        if np.isscalar(dpi):
+            dpi = (dpi, dpi)
+        save_kwargs = {} if dpi is None else {"dpi": dpi}
+
         if self._is_qt:
-            qt_arr = self._qt_snapshot(fname=fname)
+            qt_arr = self._qt_snapshot(fname=fname, **save_kwargs)
             if qt_arr is not None:
                 return qt_arr
 
         arr = np.asarray(self.renderer.snapshot())
         if fname is not None:
             img = image_from_array(arr)
-            img.save(fname)
+            img.save(fname, **save_kwargs)
         return arr
 
-    def _qt_snapshot(self, *, fname=None):
+    def _qt_snapshot(self, *, fname=None, **save_kwargs):
         """
         Capture the full Qt widget/window instead of only the render canvas.
 
@@ -2397,6 +2404,8 @@ class ShowManager:
         fname : str, optional
             File path where the snapshot image should be saved. If None, the
             image is only returned as an array.
+        **save_kwargs : dict
+            Extra arguments used when saving the image.
 
         Returns
         -------
@@ -2463,7 +2472,7 @@ class ShowManager:
             arr[y0:y1, x0:x1] = render_arr[src_y0:src_y1, src_x0:src_x1]
 
         if fname is not None:
-            image_from_array(arr).save(fname)
+            image_from_array(arr).save(fname, **save_kwargs)
 
         return arr
 
@@ -2648,6 +2657,7 @@ def snapshot(
     fname="output.png",
     actors=None,
     return_array=False,
+    dpi=None,
 ):
     """
     Take a snapshot using an offscreen window.
@@ -2671,6 +2681,9 @@ def snapshot(
     return_array : bool, optional
         If True, the function returns the image data as a NumPy array in addition
         to saving the file. Defaults to False.
+    dpi : float or tuple of float, optional
+        Dots per inch stored in the saved image. Single values are applied to
+        both dimensions. It does not change the number of pixels.
 
     Returns
     -------
@@ -2687,7 +2700,7 @@ def snapshot(
     )
     show_m.render()
     show_m.window.draw()
-    arr = show_m.snapshot(fname=fname)
+    arr = show_m.snapshot(fname=fname, dpi=dpi)
 
     if return_array:
         return arr
