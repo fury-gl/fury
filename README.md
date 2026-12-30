@@ -35,8 +35,8 @@
     <th align="center">Rotating 4D Tesseract</th>
   </tr>
   <tr>
-    <td align="center"><a href="https://fury.gl/latest/auto_examples/04_demos/viz_flight_simulator.html"><img src="https://fury.gl/latest/_images/sphx_glr_viz_flight_simulator_001.gif" alt="FURY flight simulator with an aircraft, runway, and procedural landscape" width="420"></a></td>
-    <td align="center"><a href="https://fury.gl/latest/auto_examples/04_demos/viz_tesseract.html"><img src="https://fury.gl/latest/_images/sphx_glr_viz_tesseract_001.gif" alt="Animated projection of a rotating four-dimensional tesseract in FURY" width="420"></a></td>
+    <td align="center"><a href="https://fury.gl/latest/auto_examples/04_demos/viz_flight_simulator.html"><img src="https://github.com/fury-gl/fury-website/releases/download/v2.2.0/sphx_glr_viz_flight_simulator_001.gif" alt="FURY flight simulator with an aircraft, runway, and procedural landscape" width="420"></a></td>
+    <td align="center"><a href="https://fury.gl/latest/auto_examples/04_demos/viz_tesseract.html"><img src="https://github.com/fury-gl/fury-website/releases/download/v2.2.0/sphx_glr_viz_tesseract_001.gif" alt="Animated projection of a rotating four-dimensional tesseract in FURY" width="420"></a></td>
   </tr>
 </table>
 
