@@ -1698,7 +1698,7 @@ class ShowManager:
         else:
             logging.warning("ImGui is not enabled for this ShowManager.")
 
-       def show_axes_gizmo(
+    def show_axes_gizmo(
         self,
         *,
         screen=0,
