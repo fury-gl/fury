@@ -505,6 +505,25 @@ def test_show_axes_gizmo_flip_uses_opposite_axis_view_up():
     np.testing.assert_allclose(camera.world.up, (1, 0, 0), atol=1e-5)
 
 
+@pytest.mark.parametrize("clear", [False, True])
+def test_show_axes_gizmo_timer_stops_when_removed(clear):
+    """Removing a gizmo stops its own timer and no other."""
+    show_m = window.ShowManager(window_type="offscreen", screen_config=[2])
+    removed = show_m.show_axes_gizmo(screen=0)
+    show_m.show_axes_gizmo(screen=1)
+    timers = list(show_m.callbacks.items())
+    assert len(timers) == 2
+
+    if clear:
+        show_m.screens[0].scene.clear()
+    else:
+        show_m.screens[0].scene.ui_scene.remove(removed)
+    for _, (func, _, _, args) in timers:
+        func(*args)
+
+    assert list(show_m.callbacks) == [timers[1][0]]
+
+
 def test_show_axes_gizmo_invalid_view_ups_keeps_previous_gizmo():
     """A rejected view_ups leaves the gizmo already shown untouched."""
     bbox = [[0, 0, 800.0, 800.0]]
