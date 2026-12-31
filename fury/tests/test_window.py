@@ -918,6 +918,27 @@ def test_snapshot_dpi(tmp_path, sample_actor, dpi, expected):
     npt.assert_array_equal(arr, plain)
 
 
+@pytest.mark.skipif(not (have_py_side6), reason="Needs Qt")
+def test_qt_snapshot_dpi(tmp_path, sample_actor):
+    """The dpi is stored when the whole Qt widget is captured."""
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    parent = QtWidgets.QWidget()
+    parent.resize(240, 120)
+    scene = Scene()
+    scene.add(sample_actor)
+    show_m = ShowManager(
+        scene=scene, size=(100, 100), window_type="qt", qt_app=app, qt_parent=parent
+    )
+    fname = tmp_path / "snapshot.png"
+
+    show_m.snapshot(fname=fname, dpi=300)
+
+    dpr = parent.devicePixelRatio()
+    with Image.open(fname) as img:
+        assert img.size == (round(240 * dpr), round(120 * dpr))
+        npt.assert_allclose(img.info["dpi"], (300, 300), atol=0.01)
+
+
 def test_show_manager_snapshot_multiple_screens(tmpdir, sample_actor):
     """Test taking a snapshot with multiple screens."""
     fname = tmpdir.join("snapshot_multiple.png")
