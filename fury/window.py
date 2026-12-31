@@ -1698,7 +1698,7 @@ class ShowManager:
         else:
             logging.warning("ImGui is not enabled for this ShowManager.")
 
-    def show_axes_gizmo(
+       def show_axes_gizmo(
         self,
         *,
         screen=0,
@@ -1709,6 +1709,7 @@ class ShowManager:
         click_callback=None,
         view_ups=None,
         flip_on_repeat=True,
+        snap_camera=True,
     ):
         """
         Add an axes helper to the first screen for orientation reference.
@@ -1736,10 +1737,11 @@ class ShowManager:
         labels : list of str, optional
             Custom labels for the axes.
             Defaults to ["-X", "+X", "-Y", "+Y", "-Z", "+Z"] if None.
-        click_callback : callable, optional
-            A function to be called when an axis disk or label is clicked. The function
-            should accept a single argument, which will be the axis direction vector
-            corresponding to the clicked axis.
+        click_callback : callable or dict, optional
+            A function or a mapping of axis labels to functions to be called when
+            an axis disk or label is clicked. Each callback should accept a single
+            argument, which will be the axis direction vector corresponding to the
+            clicked axis.
         view_ups : list of array-like, optional
             The up direction of the camera after clicking each axis, as six
             ``(x, y, z)`` entries in the same order as *labels*. If None, +Y is up,
@@ -1748,6 +1750,10 @@ class ShowManager:
         flip_on_repeat : bool, optional
             If True, clicking the axis the camera already looks from moves the
             camera to the opposite side.
+        snap_camera : bool, optional
+            If True, clicking an axis disk or label snaps the camera to view the
+            scene from that axis. Set to False to only invoke *click_callback*
+            without moving the camera.
 
         Returns
         -------
@@ -1827,7 +1833,16 @@ class ShowManager:
         else:
             view_ups = [None] * len(axis_vectors)
 
-        if click_callback is not None and callable(click_callback):
+        if isinstance(click_callback, dict):
+            callback_map = dict(click_callback)
+
+            def _dict_click_callback(axis_dir, label=None):
+                handler = callback_map.get(label)
+                if callable(handler):
+                    handler(axis_dir)
+
+            self._axes_helper_click_callback = _dict_click_callback
+        elif click_callback is not None and callable(click_callback):
             self._axes_helper_click_callback = click_callback
         else:
             self._axes_helper_click_callback = lambda _axis_dir: None
@@ -1846,38 +1861,46 @@ class ShowManager:
                 _axes_direction attribute set.
             """
             axis_direction = np.asarray(event.target._axes_direction, dtype=np.float32)
+            axis_label = getattr(event.target, "_axes_label", None)
             event.stop_propagation()
-            view_from = axis_direction
-            view_up = event.target._axes_view_up
-            if flip_on_repeat and _is_viewing_from(camera, axis_direction):
-                view_from = -axis_direction
-                view_up = next(
-                    (
-                        up
-                        for vector, up in zip(axis_vectors, view_ups, strict=False)
-                        if np.allclose(vector, view_from)
-                    ),
-                    None,
+            if snap_camera:
+                view_from = axis_direction
+                view_up = event.target._axes_view_up
+                if flip_on_repeat and _is_viewing_from(camera, axis_direction):
+                    view_from = -axis_direction
+                    view_up = next(
+                        (
+                            up
+                            for vector, up in zip(axis_vectors, view_ups, strict=False)
+                            if np.allclose(vector, view_from)
+                        ),
+                        None,
+                    )
+                set_camera_from_axis(
+                    self.screens[screen],
+                    view_from,
+                    view_up=view_up,
+                    flip_on_repeat=False,
                 )
-            set_camera_from_axis(
-                self.screens[screen],
-                view_from,
-                view_up=view_up,
-                flip_on_repeat=False,
-            )
-            _axes_helper_render_callback()
-            self._axes_helper_click_callback(axis_direction)
+                _axes_helper_render_callback()
+            if isinstance(click_callback, dict):
+                self._axes_helper_click_callback(axis_direction, label=axis_label)
+            else:
+                self._axes_helper_click_callback(axis_direction)
 
-        for disk_actor, label_actor, axis_vector, view_up in zip(
+        for disk_actor, label_actor, axis_vector, view_up, axis_label in zip(
             axes_helper_disks,
             axes_helper_labels,
             axis_vectors,
             view_ups,
+            labels,
             strict=False,
         ):
             axis_direction = np.array(axis_vector, dtype=np.float32)
             disk_actor._axes_direction = axis_direction
             label_actor._axes_direction = axis_direction
+            disk_actor._axes_label = axis_label
+            label_actor._axes_label = axis_label
             disk_actor._axes_view_up = view_up
             label_actor._axes_view_up = view_up
             disk_actor.add_event_handler(
