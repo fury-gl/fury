@@ -2,8 +2,10 @@ import logging
 import os
 from unittest.mock import patch
 
+from PIL import Image
 import glfw
 import numpy as np
+import numpy.testing as npt
 import pytest
 
 from fury import actor, window
@@ -889,6 +891,52 @@ def test_show_manager_snapshot(tmpdir, sample_actor):
     report = analyze_snapshot(str(fname), colors=[(255, 0, 0)])
     assert report.colors_found == [True]
     assert report.objects == 1
+
+
+@pytest.mark.parametrize(
+    "dpi, expected",
+    [
+        (300, (300, 300)),
+        (np.int64(300), (300, 300)),
+        (np.float32(300), (300, 300)),
+        ((300, 72), (300, 72)),
+    ],
+)
+def test_snapshot_dpi(tmp_path, sample_actor, dpi, expected):
+    """The dpi is stored in the saved file and the pixels do not change."""
+    fname = tmp_path / "snapshot.png"
+
+    plain = window.snapshot(actors=[sample_actor], fname=fname, return_array=True)
+    with Image.open(fname) as img:
+        assert "dpi" not in img.info
+
+    arr = window.snapshot(
+        actors=[sample_actor], fname=fname, return_array=True, dpi=dpi
+    )
+    with Image.open(fname) as img:
+        npt.assert_allclose(img.info["dpi"], expected, atol=0.01)
+    npt.assert_array_equal(arr, plain)
+
+
+@pytest.mark.skipif(not (have_py_side6), reason="Needs Qt")
+def test_qt_snapshot_dpi(tmp_path, sample_actor):
+    """The dpi is stored when the whole Qt widget is captured."""
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    parent = QtWidgets.QWidget()
+    parent.resize(240, 120)
+    scene = Scene()
+    scene.add(sample_actor)
+    show_m = ShowManager(
+        scene=scene, size=(100, 100), window_type="qt", qt_app=app, qt_parent=parent
+    )
+    fname = tmp_path / "snapshot.png"
+
+    show_m.snapshot(fname=fname, dpi=300)
+
+    dpr = parent.devicePixelRatio()
+    with Image.open(fname) as img:
+        assert img.size == (round(240 * dpr), round(120 * dpr))
+        npt.assert_allclose(img.info["dpi"], (300, 300), atol=0.01)
 
 
 def test_show_manager_snapshot_multiple_screens(tmpdir, sample_actor):
