@@ -1760,6 +1760,11 @@ class ShowManager:
         ValueError
             If *view_ups* does not have one entry per axis, or an entry is zero or
             parallel to its axis.
+
+        Notes
+        -----
+        A gizmo removed from its scene stops following the camera, even if it is
+        added back. Call this method again to get a new one.
         """
         if screen is None:
             logging.warning("Screen index is None. Defaulting to screen 0.")
@@ -1894,10 +1899,17 @@ class ShowManager:
 
         camera = self.screens[screen].camera
         helper = self._axes_helper
+        anchor = self._axes_helper_anchor
+        callback_name = f"axes_helper_rotation_{id(helper)}"
 
         def _axes_helper_render_callback():
             """Update the axes helper according to camera rotation."""
+            if anchor.parent is None:
+                self.cancel_callback(callback_name)
+                return
+
             x, y, z, w = camera.world.rotation
+            # The UI depth axis is mirrored, so the rotation is mirrored in z too.
             helper.local.rotation = (x, y, -z, w)
             inv_rotation = linalg.quat_inv(helper.local.rotation)
             center_disk.local.rotation = inv_rotation
@@ -1934,7 +1946,7 @@ class ShowManager:
             _axes_helper_render_callback,
             time=0.016,
             repeat=True,
-            name=f"axes_helper_rotation_{id(helper)}",
+            name=callback_name,
         )
 
         self._axes_helper_anchor.endpoints = dict(
