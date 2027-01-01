@@ -1760,6 +1760,11 @@ class ShowManager:
         ValueError
             If *view_ups* does not have one entry per axis, or an entry is zero or
             parallel to its axis.
+
+        Notes
+        -----
+        A gizmo removed from its scene stops following the camera, even if it is
+        added back. Call this method again to get a new one.
         """
         if screen is None:
             logging.warning("Screen index is None. Defaulting to screen 0.")
