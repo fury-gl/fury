@@ -18,6 +18,7 @@ from PIL.Image import fromarray as image_from_array
 import glfw
 import numpy as np
 from scipy import ndimage
+import wgpu
 
 from fury.actor import Group
 from fury.actor.core import create_axes_helper, create_line
@@ -2571,15 +2572,19 @@ class ShowManager:
                 self._loader.resize(size)
             self._loader.update_layout()
             overlay = self._loader_scene
-        render_screens(
-            self.renderer,
-            self.screens,
-            stats=self._stats,
-            is_dirty=update_layout,
-            overlay=overlay,
-        )
-        if self._imgui is not None and self._loader_callback_name is None:
-            self._imgui.render()
+        try:
+            render_screens(
+                self.renderer,
+                self.screens,
+                stats=self._stats,
+                is_dirty=update_layout,
+                overlay=overlay,
+            )
+            if self._imgui is not None and self._loader_callback_name is None:
+                self._imgui.render()
+        except getattr(wgpu, "DrawCancelled", ()):
+            self.window.request_draw()
+            raise
         self.window.request_draw()
 
     def _draw_canvas(self):

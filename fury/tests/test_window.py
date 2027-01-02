@@ -1094,6 +1094,32 @@ def test_add_to_scene(sample_actor, sample_ui_actor):
     assert sample_gfx_scene not in scene.children
 
 
+def test_show_manager_requests_redraw_after_cancellation(monkeypatch, ui_context):
+    """A cancelled frame should request another draw and propagate the error."""
+    wgpu = pytest.importorskip("wgpu", minversion="0.32")
+    show_m = ShowManager(size=(32, 32), window_type="offscreen")
+    events = []
+    error = wgpu.DrawCancelled("Occluded")
+
+    def cancel():
+        events.append("cancel")
+        raise error
+
+    try:
+        monkeypatch.setattr(show_m.renderer, "flush", cancel)
+        monkeypatch.setattr(
+            show_m.window, "request_draw", lambda: events.append("redraw")
+        )
+
+        with pytest.raises(wgpu.DrawCancelled) as exc_info:
+            show_m._draw_function()
+
+        assert exc_info.value is error
+        assert events == ["cancel", "redraw"]
+    finally:
+        show_m.close()
+
+
 def test_show_manager_fps_display():
     """Test FPS display using Stats overlay."""
     show_m = ShowManager(show_fps=True)
